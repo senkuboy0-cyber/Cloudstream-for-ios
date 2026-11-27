@@ -13,7 +13,7 @@ final class DownloadManager: ObservableObject {
         let url: URL
         let name: String
         let sizeBytes: Int64
-        let id: String { name }
+        var id: String { name }
     }
 
     var downloadsDirectory: URL {
