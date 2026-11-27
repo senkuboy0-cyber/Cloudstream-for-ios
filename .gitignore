@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+
+# Kotlin/Native
+.konan/
+
+# Xcode / iOS
+iosApp/CloudStream.xcodeproj/
+iosApp/build/
+iosApp/DerivedData/
+*.xcarchive
+*.ipa
+*.xcodeproj
+!iosApp/project.yml
+Payload/
+
+# macOS
+.DS_Store
+*.swp
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Tokens & secrets (never commit)
+.github-token
+.github_token
