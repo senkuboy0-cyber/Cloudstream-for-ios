@@ -516,6 +516,11 @@ class CloudStreamApi {
 
     fun isDashLink(link: ExtractorLink): Boolean = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH
 
+    /** Swift-facing quality accessor. Primitive `open var` overrides are not
+     * reliably exported through the ObjC bridge, so Swift reads the quality
+     * through this helper instead of the property directly. */
+    fun extractorLinkQuality(link: ExtractorLink): Int = link.quality
+
     /** Converts provider episodes to uniform episode cards (with watch state). */
     fun episodeCards(
         responseUrl: String,
@@ -666,8 +671,13 @@ fun setWebViewUserAgent(userAgent: String?) {
     WebViewResolver.webViewUserAgent = userAgent
 }
 
-/** Initializes the runtime (idempotent — safe to call again). */
-fun initCloudStreamRuntime() {
+/** Initializes the runtime (idempotent — safe to call again).
+ *
+ * Named `setup...` on purpose: ObjC methods whose selector starts with
+ * "init" belong to the Objective-C initializer method family and are not
+ * importable as plain members of ApiKt from Swift.
+ */
+fun setupCloudStreamRuntime() {
     registerBuiltinProviders()
 }
 

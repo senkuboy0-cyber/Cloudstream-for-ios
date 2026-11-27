@@ -27,11 +27,12 @@ final class SearchViewModel: ObservableObject {
             // Debounce like the Android search (400 ms).
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
+            guard let self else { return }
 
             do {
                 let api = Kotlin.shared.api
                 let result = try await KotlinAsync.call { api.searchAll(query: trimmed, completionHandler: $0) }
-                let items = (result.items as? [SearchResponse]) ?? []
+                let items = (result.items as? [SearchResponseProtocol]) ?? []
                 let cards = items.map { card in
                     HomeViewModel.UICard(
                         id: "\(card.apiName)-\(card.url)",

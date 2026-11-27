@@ -31,7 +31,7 @@ final class ResultViewModel: ObservableObject {
     let url: String
     let providerApiName: String
     private var parentId: Int = 0
-    private var response: LoadResponse?
+    private var response: LoadResponseProtocol?
 
     init(url: String, apiName: String, prefillTitle: String?) {
         self.url = url
@@ -70,7 +70,7 @@ final class ResultViewModel: ObservableObject {
     }
 
     @MainActor
-    private func apply(response: LoadResponse) {
+    private func apply(response: LoadResponseProtocol) {
         let api = Kotlin.shared.api
         self.response = response
         parentId = Int(api.parentIdFor(url: url, name: response.name))
@@ -92,7 +92,7 @@ final class ResultViewModel: ObservableObject {
             episodes = api.uiEpisodes(responseUrl: url, responseName: response.name, apiName: response.apiName, episodes: episodesList)
             let uniqueSeasons = Array(Set(episodes.map(\.season))).sorted()
             seasons = uniqueSeasons.isEmpty ? [1] : uniqueSeasons
-            let savedSeason = Int(api.getResultSeason(parentId: parentId))
+            let savedSeason = Int(api.getResultSeason(parentId: Int32(parentId)))
             selectedSeason = seasons.contains(savedSeason) ? savedSeason : (seasons.first ?? 1)
         } else {
             episodes = []
@@ -149,7 +149,7 @@ final class ResultViewModel: ObservableObject {
 
     /// The episode the user should resume (saved episode or first in season).
     var defaultEpisode: UIEpisode? {
-        let savedEpisode = Int(Kotlin.shared.api.getResultEpisode(parentId: parentId))
+        let savedEpisode = Int(Kotlin.shared.api.getResultEpisode(parentId: Int32(parentId)))
         let inSeason = episodesInSelectedSeason
         if savedEpisode > 0, let saved = episodes.first(where: { $0.episode == savedEpisode }) {
             return saved
@@ -553,7 +553,8 @@ struct ResultView: View {
             startIndex: episode.map { current in
                 viewModel.episodes.firstIndex(where: { $0.id == current.id }) ?? 0
             } ?? 0,
-            resumePositionMs: startPosition
+            resumePositionMs: startPosition,
+            directUrl: nil
         )
     }
 }

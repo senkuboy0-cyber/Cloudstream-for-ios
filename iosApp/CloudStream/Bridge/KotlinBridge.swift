@@ -13,9 +13,9 @@ final class Kotlin {
 
     /// Registers the WKWebView-based Cloudflare/captcha resolver at startup.
     func setup() {
-        ApiKt.setWebViewUserAgent(WKWebViewResolverBridge.webViewUserAgent)
-        ApiKt.setWebViewResolverHandler(WKWebViewResolverBridge())
-        ApiKt.initCloudStreamRuntime()
+        ApiKt.setWebViewUserAgent(userAgent: WKWebViewResolverBridge.webViewUserAgent)
+        ApiKt.setWebViewResolverHandler(handler: WKWebViewResolverBridge())
+        ApiKt.setupCloudStreamRuntime()
     }
 }
 
@@ -61,7 +61,7 @@ enum KotlinAsync {
 // Shared KMP types are imported from the `Shared` module. The helpers below
 // normalize the Objective-C export surface into plain Swift values.
 
-extension SearchResponse {
+extension SearchResponseProtocol {
     var swiftName: String { name }
     var swiftUrl: String { url }
     var swiftApiName: String { apiName }
@@ -80,7 +80,7 @@ extension SearchResponse {
     }
 }
 
-extension LoadResponse {
+extension LoadResponseProtocol {
     var typeInternalId: Int {
         Int(Kotlin.shared.api.loadResponseTypeInternalId(resp: self))
     }
@@ -97,8 +97,8 @@ extension LoadResponse {
         (tags as? [String]) ?? []
     }
 
-    var swiftRecommendations: [SearchResponse] {
-        (recommendations as? [SearchResponse]) ?? []
+    var swiftRecommendations: [SearchResponseProtocol] {
+        (recommendations as? [SearchResponseProtocol]) ?? []
     }
 
     var swiftActors: [ActorData] {
@@ -114,7 +114,7 @@ struct UIEpisode: Identifiable, Equatable {
     let episode: Int
     let posterUrl: String?
     let index: Int
-    let watched: Bool
+    var watched: Bool
     let progressPercent: Int
     let episodeId: Int
     let parentId: Int
@@ -171,7 +171,7 @@ extension CloudStreamApi {
                 url: link.url,
                 name: link.name,
                 referer: link.referer,
-                quality: Int(link.quality),
+                quality: Int(Kotlin.shared.api.extractorLinkQuality(link: link)),
                 isM3u8: link.isM3u8,
                 isDash: link.isDash,
                 headers: (link.headers as? [String: String]) ?? [:]

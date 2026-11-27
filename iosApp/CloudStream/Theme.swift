@@ -148,7 +148,9 @@ enum CloudStreamTheme {
     }
 
     private static func accentColor(for mode: String) -> Color {
-        Color(hex: primaryColors[max(0, Kotlin.shared.api.settings.primaryColorIndex)].hex)
+        let rawIndex = Int(Kotlin.shared.api.settings.primaryColorIndex)
+        let index = max(0, rawIndex)
+        return Color(hex: primaryColors[index].hex)
     }
 
     /// Ongoing / subscribe red — colorOngoing #F53B66

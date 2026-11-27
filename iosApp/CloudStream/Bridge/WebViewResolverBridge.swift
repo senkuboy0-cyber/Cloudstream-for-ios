@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import WebKit
 import Shared
 
@@ -12,7 +13,7 @@ import Shared
 ///   - all cookies captured (synced to NSHTTPCookieStorage so NSURLSession /
 ///     the Ktor Darwin engine sends them automatically),
 ///   - the WebView user agent.
-final class WKWebViewResolverBridge: NSObject, WebViewResolverHandlerProtocol {
+final class WKWebViewResolverBridge: NSObject, WebViewResolverHandler {
     static let webViewUserAgent: String = {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1"
     }()
@@ -288,7 +289,7 @@ struct WebViewScreen: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
-        let parent: WebViewScreen
+        var parent: WebViewScreen
 
         init(_ parent: WebViewScreen) {
             self.parent = parent

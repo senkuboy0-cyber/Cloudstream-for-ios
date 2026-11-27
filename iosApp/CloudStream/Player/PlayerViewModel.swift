@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import Foundation
 import Shared
+import SwiftUI
 
 /// Player configuration passed from the result screen.
 struct PlayerConfig: Identifiable {
@@ -36,7 +37,7 @@ struct PlayerConfig: Identifiable {
 /// Implements the same behaviours: source/mirror switching, resume, speed,
 /// external subtitles, next-episode handling and progress persistence.
 final class PlayerViewModel: ObservableObject {
-    enum Phase {
+    enum Phase: Equatable {
         case loadingLinks
         case ready
         case buffering
