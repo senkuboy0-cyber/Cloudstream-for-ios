@@ -11,6 +11,10 @@ jobs:
     name: Build & Release IPA
     runs-on: macos-latest
     timeout-minutes: 120
+    # Required so the default GITHUB_TOKEN can create releases and upload
+    # the IPA asset.
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
