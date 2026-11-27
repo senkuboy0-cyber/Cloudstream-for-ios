@@ -38,6 +38,7 @@ final class WKWebViewResolverBridge: NSObject, WebViewResolverHandler {
         let timeout = max(5.0, Double(timeoutMs) / 1000.0)
 
         DispatchQueue.main.async {
+            var registeredSession: ResolverSession?
             let session = ResolverSession(
                 url: url,
                 interceptPattern: interceptPattern,
@@ -48,9 +49,12 @@ final class WKWebViewResolverBridge: NSObject, WebViewResolverHandler {
                 referer: referer,
                 timeout: timeout
             ) { resolution in
-                Self.activeSessions.removeAll { $0 === session }
+                if let registered = registeredSession {
+                    Self.activeSessions.removeAll { $0 === registered }
+                }
                 completionHandler(resolution, nil)
             }
+            registeredSession = session
             Self.activeSessions.append(session)
             session.start()
         }
