@@ -48,7 +48,7 @@ final class HomeViewModel: ObservableObject {
 
                 let homeRows = (result.rows as? [HomeRow]) ?? []
                 let mapped: [HomeRowData] = homeRows.map { row in
-                    let cards = ((row.items as? [SearchResponseProtocol]) ?? []).map { card in
+                    let cards = ((row.items as? [SearchResponse]) ?? []).map { card in
                         UICard(
                             id: "\(card.apiName)-\(card.url)",
                             name: card.name,

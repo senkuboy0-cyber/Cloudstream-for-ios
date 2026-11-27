@@ -31,7 +31,7 @@ final class ResultViewModel: ObservableObject {
     let url: String
     let providerApiName: String
     private var parentId: Int = 0
-    private var response: LoadResponseProtocol?
+    private var response: LoadResponse?
 
     init(url: String, apiName: String, prefillTitle: String?) {
         self.url = url
@@ -70,7 +70,7 @@ final class ResultViewModel: ObservableObject {
     }
 
     @MainActor
-    private func apply(response: LoadResponseProtocol) {
+    private func apply(response: LoadResponse) {
         let api = Kotlin.shared.api
         self.response = response
         parentId = Int(api.parentIdFor(url: url, name: response.name))

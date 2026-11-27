@@ -61,7 +61,7 @@ enum KotlinAsync {
 // Shared KMP types are imported from the `Shared` module. The helpers below
 // normalize the Objective-C export surface into plain Swift values.
 
-extension SearchResponseProtocol {
+extension SearchResponse {
     var swiftName: String { name }
     var swiftUrl: String { url }
     var swiftApiName: String { apiName }
@@ -80,7 +80,7 @@ extension SearchResponseProtocol {
     }
 }
 
-extension LoadResponseProtocol {
+extension LoadResponse {
     var typeInternalId: Int {
         Int(Kotlin.shared.api.loadResponseTypeInternalId(resp: self))
     }
@@ -97,8 +97,8 @@ extension LoadResponseProtocol {
         (tags as? [String]) ?? []
     }
 
-    var swiftRecommendations: [SearchResponseProtocol] {
-        (recommendations as? [SearchResponseProtocol]) ?? []
+    var swiftRecommendations: [SearchResponse] {
+        (recommendations as? [SearchResponse]) ?? []
     }
 
     var swiftActors: [ActorData] {

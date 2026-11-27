@@ -32,7 +32,7 @@ final class SearchViewModel: ObservableObject {
             do {
                 let api = Kotlin.shared.api
                 let result = try await KotlinAsync.call { api.searchAll(query: trimmed, completionHandler: $0) }
-                let items = (result.items as? [SearchResponseProtocol]) ?? []
+                let items = (result.items as? [SearchResponse]) ?? []
                 let cards = items.map { card in
                     HomeViewModel.UICard(
                         id: "\(card.apiName)-\(card.url)",

@@ -15,6 +15,26 @@ struct PlayerConfig: Identifiable {
     let resumePositionMs: Int64
     let directUrl: URL?
 
+    init(
+        resultUrl: String?,
+        apiName: String?,
+        resultName: String,
+        posterUrl: String?,
+        episodes: [UIEpisode],
+        startIndex: Int,
+        resumePositionMs: Int64,
+        directUrl: URL? = nil
+    ) {
+        self.resultUrl = resultUrl
+        self.apiName = apiName
+        self.resultName = resultName
+        self.posterUrl = posterUrl
+        self.episodes = episodes
+        self.startIndex = startIndex
+        self.resumePositionMs = resumePositionMs
+        self.directUrl = directUrl
+    }
+
     var id: String {
         directUrl?.absoluteString ?? "\(resultUrl ?? "unknown")-\(startIndex)"
     }
