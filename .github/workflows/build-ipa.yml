@@ -83,7 +83,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          VERSION="$(grep -E 'const val APP_VERSION' shared/src/commonMain/kotlin/com/lagradost/cloudstream3/Api.kt | sed -E 's/.*"([^"]+)".*/\1/')"
+          VERSION="$(sed -nE 's/.*const val APP_VERSION = "([^"]+)".*/\1/p' shared/src/commonMain/kotlin/com/lagradost/cloudstream3/Api.kt | head -1)"
+          if [ -z "$VERSION" ]; then VERSION="4.9.1"; fi
           TAG="v${VERSION}-build.${{ github.run_number }}"
           echo "Publishing release $TAG"
 
