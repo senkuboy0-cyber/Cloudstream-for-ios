@@ -244,7 +244,10 @@ struct ExtensionsView: View {
                     }
                 }
             }
-        } else {
+        }
+        // Keep browsing possible with extensions installed: the listing
+        // shows while loading, on error, and whenever entries came back.
+        if store.providers.isEmpty || loadingRepository || repositoryLoadError != nil || !repositoryEntries.isEmpty {
             repositoryListing
         }
     }

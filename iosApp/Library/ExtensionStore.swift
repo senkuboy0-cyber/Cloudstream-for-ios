@@ -414,6 +414,7 @@ final class ExtensionStore: ObservableObject {
             installed[index].name = answer.pluginName
             installed[index].version = answer.version
             installed[index].providerNames = answer.providers.map { $0.name }
+            installed[index].hasSettings = answer.hasSettings
         } else {
             installed.insert(
                 InstalledExtension(
@@ -422,7 +423,10 @@ final class ExtensionStore: ObservableObject {
                     name: answer.pluginName,
                     version: answer.version,
                     providerNames: answer.providers.map { $0.name },
-                    installedAt: Date()
+                    installedAt: Date(),
+                    // The gear icon must show right after installing: the
+                    // engine's answer carries it (a plugin's openSettings).
+                    hasSettings: answer.hasSettings
                 ),
                 at: 0
             )
@@ -481,13 +485,39 @@ final class ExtensionStore: ObservableObject {
     }
 
     /// Fetches a repository's extension list (repo.json format of CloudStream).
+    /// CloudStream's current repo.json points at plugin lists through
+    /// `pluginLists`; each list is a flat array of plugin objects or the
+    /// older `{statuses: [...]}` shape. Repos carrying `statuses` directly
+    /// parse as before, and a plugin-list URL pasted on its own works too.
     func extensions(in repository: ExtensionRepository) async throws -> [RepositoryExtension] {
         guard let url = URL(string: repository.url) else { throw ExtensionStoreError.invalidURL }
         let (data, _) = try await URLSession.shared.data(from: url)
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ExtensionStoreError.badRepository
+        let decoded = try? JSONSerialization.jsonObject(with: data)
+        guard let decoded else { throw ExtensionStoreError.badRepository }
+
+        var entries: [RepositoryExtension] = []
+        if let json = decoded as? [String: Any] {
+            entries = parseRepository(json, repository: repository)
+            let pluginLists = json["pluginLists"] as? [String] ?? []
+            for listUrl in pluginLists {
+                guard let listURL = URL(string: listUrl) else { continue }
+                let (listData, listResponse) = try await URLSession.shared.data(from: listURL)
+                if let http = listResponse as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    continue
+                }
+                guard let listJson = try? JSONSerialization.jsonObject(with: listData) else { continue }
+                if let plugins = listJson as? [[String: Any]] {
+                    entries += plugins.compactMap { pluginEntry($0, statusId: 1, repository: repository) }
+                } else if let listObject = listJson as? [String: Any] {
+                    entries += parseRepository(listObject, repository: repository)
+                }
+            }
+        } else if let plugins = decoded as? [[String: Any]] {
+            // A plugin list (plugins.json) pasted directly in place of a repo.json.
+            entries = plugins.compactMap { pluginEntry($0, statusId: 1, repository: repository) }
         }
-        return parseRepository(json, repository: repository)
+        if entries.isEmpty { throw ExtensionStoreError.badRepository }
+        return entries
     }
 
     /// Parses the repo.json statuses/plugins layout CloudStream uses.
@@ -498,27 +528,32 @@ final class ExtensionStore: ObservableObject {
             let statusId = status["status"] as? Int ?? 1
             let plugins = status["plugins"] as? [[String: Any]] ?? []
             for plugin in plugins {
-                guard let name = plugin["name"] as? String,
-                      let urlString = plugin["url"] as? String else { continue }
-                result.append(
-                    RepositoryExtension(
-                        name: name,
-                        internalName: plugin["internalName"] as? String ?? name,
-                        url: urlString,
-                        descriptionText: plugin["description"] as? String ?? "",
-                        version: plugin["version"] as? Int ?? 1,
-                        apiVersion: plugin["apiVersion"] as? Int ?? 1,
-                        authors: plugin["authors"] as? [String] ?? [],
-                        language: plugin["language"] as? String ?? "",
-                        tvTypes: plugin["tvTypes"] as? [String] ?? [],
-                        status: plugin["status"] as? Int ?? statusId,
-                        repositoryName: repository.name,
-                        repositoryIconUrl: repository.iconUrl
-                    )
-                )
+                if let entry = pluginEntry(plugin, statusId: statusId, repository: repository) {
+                    result.append(entry)
+                }
             }
         }
         return result
+    }
+
+    /// One plugin object of a repository or plugin list, in CloudStream's shape.
+    private func pluginEntry(_ plugin: [String: Any], statusId: Int, repository: ExtensionRepository) -> RepositoryExtension? {
+        guard let name = plugin["name"] as? String,
+              let urlString = plugin["url"] as? String else { return nil }
+        return RepositoryExtension(
+            name: name,
+            internalName: plugin["internalName"] as? String ?? name,
+            url: urlString,
+            descriptionText: plugin["description"] as? String ?? "",
+            version: plugin["version"] as? Int ?? 1,
+            apiVersion: plugin["apiVersion"] as? Int ?? 1,
+            authors: plugin["authors"] as? [String] ?? [],
+            language: plugin["language"] as? String ?? "",
+            tvTypes: plugin["tvTypes"] as? [String] ?? [],
+            status: plugin["status"] as? Int ?? statusId,
+            repositoryName: repository.name,
+            repositoryIconUrl: repository.iconUrl
+        )
     }
 
     // MARK: Provider calls for the rest of the app
