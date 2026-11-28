@@ -120,7 +120,7 @@ final class ExtensionWebHandler: NSObject {
             timeoutMs: timeoutMs,
             onRequest: { [weak self] request in
                 let captured = try? await self?.engine.webCaptured(
-                    rid: rid, url: request.url.absoluteString, method: request.method
+                    rid: rid, url: request.url?.absoluteString ?? "", method: request.httpMethod
                 )
                 return captured ?? false
             },
@@ -229,7 +229,7 @@ final class ChallengeWebView: NSObject, WKNavigationDelegate {
         guard !finished else { return }
         finished = true
         completion(.failure(error))
-        webView = nil
+        self.webView = nil
     }
 }
 
@@ -294,7 +294,7 @@ final class PageFetcher: NSObject, WKNavigationDelegate {
             PageFetcher.fetchScript,
             arguments: arguments,
             in: nil,
-            in: .pageMain
+            in: .page
         ) { [weak self] value in
             guard let self else { return }
             guard let result = value as? [String: Any] else {

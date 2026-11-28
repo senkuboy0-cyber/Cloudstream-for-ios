@@ -25,10 +25,10 @@ final class Cs3Engine {
     /// Application Support directory holding converted plugin code and plugin settings.
     let dataDir: String
 
-    private let host = Cs3JvmHost.sharedHost()
+    private let host = Cs3JvmHost.shared()
     private let queue = DispatchQueue(label: "cs3.engine.protocol")
-    private var pending: [Int: CheckedContinuation<String, Never>] = [:]
-    private var eventHandlers: [(String) -> Void] = []
+    private var pending: [Int: CheckedContinuation<String, any Error>] = [:]
+    private var eventHandlers: [EventClosures] = []
     private var nextId = 0
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -46,28 +46,38 @@ final class Cs3Engine {
 
     // MARK: Event routing
 
-    /// Registers a handler for unprompted engine events. Returns a token to
-    /// pass to `removeEventHandler`.
-    @discardableResult
-    func addEventHandler(_ handler: @escaping (String) -> Void) -> () -> Void {
-        queue.sync {
-            eventHandlers.append(handler)
-        }
-        return { [weak self] in
-            self?.removeEventHandler(handler)
+    /// Identity wrapper: closures cannot be compared, so handlers are stored
+    /// as objects and removed by identity.
+    private final class EventClosures {
+        let handler: (String) -> Void
+
+        init(_ handler: @escaping (String) -> Void) {
+            self.handler = handler
         }
     }
 
-    private func removeEventHandler(_ handler: @escaping (String) -> Void) {
+    /// Registers a handler for unprompted engine events. Returns a remover.
+    @discardableResult
+    func addEventHandler(_ handler: @escaping (String) -> Void) -> () -> Void {
+        let wrapper = EventClosures(handler)
         queue.sync {
-            eventHandlers.removeAll { $0 == handler }
+            eventHandlers.append(wrapper)
+        }
+        return { [weak self] in
+            self?.removeEventHandler(wrapper)
+        }
+    }
+
+    private func removeEventHandler(_ wrapper: EventClosures) {
+        queue.sync {
+            eventHandlers.removeAll { $0 === wrapper }
         }
     }
 
     private func handleEvent(_ event: String) {
-        let handlers: [(String) -> Void] = queue.sync { eventHandlers }
-        for handler in handlers {
-            handler(event)
+        let handlers: [EventClosures] = queue.sync { eventHandlers }
+        for wrapper in handlers {
+            wrapper.handler(event)
         }
     }
 
