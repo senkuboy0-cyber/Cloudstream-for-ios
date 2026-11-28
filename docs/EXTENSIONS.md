@@ -22,10 +22,13 @@ The app embeds **OpenJDK Zero** (an interpreter-only JVM, no JIT) as
 The engine and this integration are ported from
 [SkyStream](https://github.com/akashdh11/skystream)'s `cs3_engine` package,
 whose iOS approach (embedded OpenJDK Zero VM + DEX-to-JVM conversion) this app
-adopts. JNI glue lives in `iosApp/Engine/Cs3Host/Cs3JvmHost.m`;
-the Swift protocol client is `iosApp/Engine/Cs3Engine.swift`. All engine code
+adopts. JNI glue lives in `iosApp/Library/Cs3Host/Cs3JvmHost.m`;
+the Swift protocol client is `iosApp/Library/Cs3Engine.swift`. All engine code
 (Swift client, JNI host, engine jars, embedded JVM) is grouped in
-`iosApp/Engine/`.
+`iosApp/Library/`, together with the complete upstream `cs3_engine` source
+vendored from SkyStream (`iosApp/Library/cs3_engine/`, reference only —
+excluded from the Xcode target). The extension store the UI talks to is
+`iosApp/CloudStream/Extensions/ExtensionStore.swift`.
 
 ```
 SwiftUI app ──▶ Cs3Engine (Swift, JSON protocol)

@@ -58,11 +58,13 @@ Or simply let CI do it — the [Build IPA workflow](.github/workflows/build-ipa.
 │                            # WKWebView resolver bridge
 ├── iosApp/
 │   ├── project.yml          # XcodeGen project definition
-│   ├── Engine/              # ALL cs3 extension engine code in one place:
-│   │                        # Cs3Engine/ExtensionStore/ExtensionWebHandler
+│   ├── Library/             # ALL cs3 extension engine code in one place:
+│   │                        # Cs3Engine/ExtensionWebHandler/ExtensionModels
 │   │                        # (Swift), Cs3Host (JNI host), engine/ (CS3
 │   │                        # engine jars), OpenJDKRuntime.xcframework (JVM)
-│   └── CloudStream/         # SwiftUI app — UI only (Views, Player, Bridge)
+│   │                        # and the vendored cs3_engine/ upstream source
+│   └── CloudStream/         # SwiftUI app — UI only (Views, Player, Bridge,
+│                            # Extensions store)
 ├── docs/                    # BUILDING, ARCHITECTURE, EXTENSIONS
 └── .github/workflows/       # IPA build + release pipeline
 ```

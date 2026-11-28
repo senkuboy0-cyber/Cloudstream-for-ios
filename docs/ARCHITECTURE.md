@@ -82,24 +82,29 @@ the Xcode project.
 ## Extension engine
 
 CloudStream `.cs3` extensions run on iOS in an **embedded OpenJDK Zero VM**
-(`iosApp/Engine/OpenJDKRuntime.xcframework`). All engine code lives in the
-self-contained `iosApp/Engine/` folder:
+(`iosApp/Library/OpenJDKRuntime.xcframework`). All engine code lives in the
+self-contained `iosApp/Library/` folder:
 
-- `iosApp/Engine/Cs3Host/Cs3JvmHost.m` — JNI glue: creates the VM
+- `iosApp/Library/Cs3Host/Cs3JvmHost.m` — JNI glue: creates the VM
   on 8 MB worker threads, registers the `emit`/`reply` natives and submits
   JSON requests to `dev.akash.cs3engine.jvm.EmbeddedEntry`.
-- `iosApp/Engine/Cs3Engine.swift` — the protocol client: id
+- `iosApp/Library/Cs3Engine.swift` — the protocol client: id
   matching, error mapping and typed calls (`loadPlugin`, `search`, `load`,
   `loadLinks`, `webReply`, ...). Answers may arrive out of order.
-- `iosApp/Engine/ExtensionStore.swift` — plugin registry,
-  repository parsing (`repo.json`), install/uninstall, and the gateway the
-  view models use; extension results are normalized into the same UI models
-  the built-in provider feeds (`HomeViewModel.UICard`, `UIEpisode`,
-  `UILink`).
-- `iosApp/Engine/ExtensionWebHandler.swift` — WKWebView
+- `iosApp/Library/ExtensionModels.swift` — normalizes engine JSON into the
+  same UI models the built-in provider feeds (`HomeViewModel.UICard`,
+  `UIEpisode`, `UILink`).
+- `iosApp/CloudStream/Extensions/ExtensionStore.swift` (UI side) — plugin
+  registry, repository parsing (`repo.json`), install/uninstall, and the
+  gateway the view models use.
+- `iosApp/Library/ExtensionWebHandler.swift` — WKWebView
   answers to the engine's `webRequest` events (`solve`, `fetch`, `resolve`).
-- `iosApp/Engine/engine/` — the engine jars bundled as a
+- `iosApp/Library/engine/` — the engine jars bundled as a
   folder reference; the JVM class path at start-up.
+- `iosApp/Library/cs3_engine/` — the complete upstream `cs3_engine` source
+  vendored from SkyStream (engine Gradle sources, `m2/` CloudStream library
+  artifacts, rebuild scripts and patches, test extension), excluded from the
+  Xcode target; see `iosApp/Library/README.md`.
 
 The engine conversion and protocol are ported from SkyStream's
 `cs3_engine`; see [EXTENSIONS.md](EXTENSIONS.md) for the full flow.
