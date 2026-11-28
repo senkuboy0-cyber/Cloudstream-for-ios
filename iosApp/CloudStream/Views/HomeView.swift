@@ -135,7 +135,7 @@ struct HomeView: View {
                     if !viewModel.resumeCards.isEmpty {
                         HomeRowView(title: "Continue Watching") {
                             ForEach(viewModel.resumeCards) { card in
-                                NavigationLink(destination: ResultView(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
+                                NavigationLink(destination: DetailsScreen(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
                                     PosterCard(
                                         title: card.name,
                                         subtitle: card.episode > 0
@@ -154,7 +154,7 @@ struct HomeView: View {
                     if !viewModel.bookmarks.isEmpty {
                         HomeRowView(title: "Bookmarks") {
                             ForEach(viewModel.bookmarks) { card in
-                                NavigationLink(destination: ResultView(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
+                                NavigationLink(destination: DetailsScreen(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
                                     PosterCard(
                                         title: card.name,
                                         subtitle: card.apiName,
@@ -171,7 +171,7 @@ struct HomeView: View {
                     ForEach(viewModel.rows) { row in
                         HomeRowView(title: row.title) {
                             ForEach(row.cards) { card in
-                                NavigationLink(destination: ResultView(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
+                                NavigationLink(destination: DetailsScreen(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
                                     PosterCard(
                                         title: card.name,
                                         subtitle: subtitle(for: card),

@@ -112,7 +112,7 @@ struct SearchView: View {
                     } else {
                         LazyVGrid(columns: columns, spacing: 14) {
                             ForEach(viewModel.results) { card in
-                                NavigationLink(destination: ResultView(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
+                                NavigationLink(destination: DetailsScreen(url: card.url, apiName: card.apiName, prefillTitle: card.name)) {
                                     PosterCard(
                                         title: card.name,
                                         subtitle: card.apiName,

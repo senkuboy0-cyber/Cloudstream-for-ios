@@ -504,6 +504,18 @@ class CloudStreamApi {
 
     fun loadResponseScoreLabel(resp: LoadResponse): String? = resp.score?.to10String(1)
 
+    /** Swift-facing accessors for the load answer's primitive metadata. */
+    fun loadResponseYear(resp: LoadResponse): Int? = resp.year
+
+    fun loadResponseDurationMinutes(resp: LoadResponse): Int? = resp.duration?.takeIf { it > 0 }
+
+    fun loadResponseContentRating(resp: LoadResponse): String? =
+        resp.contentRating?.takeIf { it.isNotBlank() }
+
+    /** True when the show is marked completed. */
+    fun loadResponseIsEnded(resp: LoadResponse): Boolean =
+        (resp as? TvSeriesLoadResponse)?.showStatus == ShowStatus.Completed
+
     /** Composes the "2023 • 1h 32m • 8.5" meta line fully in Kotlin. */
     fun loadResponseMetaLine(resp: LoadResponse): String? {
         val parts = mutableListOf<String>()

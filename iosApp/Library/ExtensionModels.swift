@@ -241,7 +241,10 @@ struct ExtensionEpisode {
     let posterUrl: String?
     let score: Double?
     let description: String?
-    let date: String?
+    /// Air date in epoch milliseconds, when the source gave one.
+    let dateMs: Double?
+    /// Runtime in minutes, when the source gave one.
+    let runTimeMinutes: Int?
     let data: String
 
     init?(json: [String: Any]) {
@@ -253,7 +256,21 @@ struct ExtensionEpisode {
         posterUrl = json["posterUrl"] as? String
         score = json["score"] as? Double
         description = json["description"] as? String
-        date = json["date"] as? String
+        dateMs = ExtensionEpisode.dateMilliseconds(json["date"])
+        runTimeMinutes = (json["runTime"] as? NSNumber)?.intValue
+    }
+
+    /// Sources send the air date as epoch seconds or milliseconds, either a
+    /// number or its string form; normalize to milliseconds.
+    private static func dateMilliseconds(_ raw: Any?) -> Double? {
+        var value: Double?
+        if let number = raw as? NSNumber {
+            value = number.doubleValue
+        } else if let text = raw as? String, let parsed = Double(text) {
+            value = parsed
+        }
+        guard let value, value > 0 else { return nil }
+        return value < 100_000_000_000 ? value * 1000 : value
     }
 }
 
