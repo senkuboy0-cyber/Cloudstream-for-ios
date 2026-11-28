@@ -90,7 +90,7 @@ struct SearchView: View {
     private let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 searchBar
 
@@ -131,7 +131,6 @@ struct SearchView: View {
             .cloudStreamBackground(theme.scheme)
             .navigationBarHidden(true)
         }
-        .navigationViewStyle(.stack)
         .onSubmit {
             viewModel.search(query: viewModel.query)
         }

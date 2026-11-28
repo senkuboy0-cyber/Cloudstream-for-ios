@@ -71,8 +71,9 @@ struct DetailHero: View {
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
-    // Logo artwork at 60% width, or the name as a centered headline when no
-    // logo loads; the first three genres join beneath it.
+    // Logo artwork at 60% width, or the name as a centered headline spanning
+    // the padded width when no logo loads; the first three genres join
+    // beneath it.
     private var titleBlock: some View {
         VStack(spacing: 8) {
             DetailLogoImage(url: meta.logo, fallbackName: meta.name)
@@ -82,6 +83,8 @@ struct DetailHero: View {
                     .font(.system(size: 14))
                     .foregroundColor(DetailPalette.onSurfaceVariant(theme.scheme))
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 18)
@@ -108,7 +111,7 @@ struct DetailLogoImage: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxHeight: 80)
+                    .frame(maxWidth: UIScreen.main.bounds.width * 0.6, maxHeight: 80)
             } else if failed || url == nil || url?.isEmpty == true {
                 headline
             } else {
@@ -117,7 +120,7 @@ struct DetailLogoImage: View {
                     .overlay(ProgressView())
             }
         }
-        .frame(maxWidth: UIScreen.main.bounds.width * 0.6)
+        .frame(maxWidth: .infinity)
         .onAppear { load() }
         .onChange(of: url) { _ in
             image = nil
@@ -131,6 +134,8 @@ struct DetailLogoImage: View {
             .font(.system(size: 34, weight: .bold))
             .foregroundColor(DetailPalette.onBackground(theme.scheme))
             .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
     }
 

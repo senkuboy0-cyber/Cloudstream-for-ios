@@ -61,7 +61,7 @@ struct DetailSectionTitle: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 20, weight: .semibold))
+            .font(.system(size: UIScreen.main.bounds.width >= 720 ? 22 : 20, weight: .semibold))
             .foregroundColor(DetailPalette.onBackground(theme.scheme))
     }
 }

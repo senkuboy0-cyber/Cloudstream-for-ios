@@ -105,6 +105,8 @@ private struct SeasonChip: View {
                 .foregroundColor(isSelected
                     ? DetailPalette.onBackground(theme.scheme)
                     : DetailPalette.onSurfaceVariant(theme.scheme))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
@@ -261,7 +263,7 @@ private struct EpisodeHorizontalCard: View {
                     metaLine
                 }
                 .padding(.all, metrics.contentPadding)
-                .padding(.bottom, progressBarBottomSpace)
+                .padding(.bottom, 12 + progressBarBottomSpace)
 
                 watchedBadge
                 availabilityBadge

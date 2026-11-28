@@ -8,7 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var theme: ThemeManager
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
                 Section("General") {
                     NavigationLink("Appearance") {
@@ -70,7 +70,6 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .navigationViewStyle(.stack)
     }
 }
 

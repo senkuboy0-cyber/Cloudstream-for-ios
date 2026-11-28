@@ -44,38 +44,57 @@ struct DetailMetaInfo: View {
         DetailsFormat.scoreLabel(meta.score)
     }
 
-    // A wrapping row is emulated with two stacked lines: the primary facts
-    // first, the score second, keeping the 14pt gutters between chips.
+    // The facts try to fit on one line; when the screen is too narrow the
+    // score drops to its own line, and long release lines shrink gently
+    // instead of clipping.
     @ViewBuilder
     private var metaRow: some View {
         if hasMetaRow {
-            VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
-                    if let releaseLine {
-                        Text(releaseLine)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(DetailPalette.onBackground(theme.scheme))
-                    }
-                    if let runtimeText {
-                        Text(runtimeText)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(DetailPalette.onBackground(theme.scheme))
-                    }
-                    if let ageBadge {
-                        DetailMetaBadge(text: ageBadge)
-                    }
+                    primaryFacts
+                    scoreView
                 }
+                VStack(alignment: .leading, spacing: 8) {
+                    primaryFacts
+                    scoreView
+                }
+            }
+        }
+    }
 
-                if let scoreText {
-                    HStack(spacing: 5) {
-                        Text("IMDb")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(DetailPalette.onSurfaceVariant(theme.scheme))
-                        Text(scoreText)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(DetailPalette.ratingYellow)
-                    }
-                }
+    @ViewBuilder
+    private var primaryFacts: some View {
+        if let releaseLine {
+            Text(releaseLine)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(DetailPalette.onBackground(theme.scheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        if let runtimeText {
+            Text(runtimeText)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(DetailPalette.onBackground(theme.scheme))
+                .lineLimit(1)
+        }
+        if let ageBadge {
+            DetailMetaBadge(text: ageBadge)
+        }
+    }
+
+    @ViewBuilder
+    private var scoreView: some View {
+        if let scoreText {
+            HStack(spacing: 5) {
+                Text("IMDb")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(DetailPalette.onSurfaceVariant(theme.scheme))
+                    .lineLimit(1)
+                Text(scoreText)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(DetailPalette.ratingYellow)
+                    .lineLimit(1)
             }
         }
     }

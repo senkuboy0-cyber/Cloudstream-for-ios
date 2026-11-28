@@ -101,7 +101,7 @@ struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 switch viewModel.state {
                 case .loading:
@@ -117,7 +117,6 @@ struct HomeView: View {
             .cloudStreamBackground(theme.scheme)
             .navigationBarHidden(true)
         }
-        .navigationViewStyle(.stack)
         .onAppear {
             viewModel.load()
         }

@@ -343,7 +343,7 @@ struct AddExtensionSheet: View {
     let onInstallDirect: () -> Void
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 Section("Add a repository") {
                     TextField("https://example.com/repo.json", text: $repositoryUrl)
@@ -377,6 +377,5 @@ struct AddExtensionSheet: View {
                 }
             }
         }
-        .navigationViewStyle(.stack)
     }
 }

@@ -12,7 +12,7 @@ struct LibraryView: View {
     private let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 Picker("Library", selection: $selectedTab) {
                     Text("Bookmarks").tag(0)
@@ -64,7 +64,6 @@ struct LibraryView: View {
             .cloudStreamBackground(theme.scheme)
             .navigationBarHidden(true)
         }
-        .navigationViewStyle(.stack)
         .onAppear {
             reload()
         }

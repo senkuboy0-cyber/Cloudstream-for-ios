@@ -102,7 +102,7 @@ struct DownloadsView: View {
     @State private var playingUrl: URL?
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if manager.downloads.isEmpty {
                     VStack(spacing: 10) {
@@ -154,7 +154,6 @@ struct DownloadsView: View {
             .navigationTitle("Downloads")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .navigationViewStyle(.stack)
         .onAppear {
             manager.reload()
         }

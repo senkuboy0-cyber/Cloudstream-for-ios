@@ -35,21 +35,29 @@ struct DetailsScreen: View {
                     meta: meta,
                     isSaved: viewModel.isBookmarked,
                     progress: headerProgress,
-                    onBack: { presentationMode.wrappedValue.dismiss() },
+                    topInset: topInset,
                     onToggleSaved: { viewModel.toggleBookmark() }
                 )
-                // The header covers the status bar area while the artwork
-                // scrolls beneath it.
-                .padding(.top, topInset)
             }
+            // The back control stays visible over the hero at all times and
+            // lines up with the floating header's reserved slot, so the
+            // button never moves while the header fades in beneath it.
+            DetailBackButton(
+                inset: topInset,
+                onBack: { presentationMode.wrappedValue.dismiss() }
+            )
         }
-        .navigationBarHidden(true)
+        // The details screen is a full-bleed cinematic page: the tab bar and
+        // the system navigation bar are hidden while it is pushed.
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar(.hidden, for: .navigationBar)
         .background(theme.scheme.blackBackground.ignoresSafeArea())
         .background(
             GeometryReader { geo in
                 Color.clear.preference(key: DetailsTopInsetKey.self, value: geo.safeAreaInsets.top)
             }
         )
+        .background(InteractivePopEnabler())
         .onPreferenceChange(DetailsTopInsetKey.self) { topInset = $0 }
         .onAppear {
             if case .loading = viewModel.state {
@@ -321,6 +329,60 @@ private struct DetailAdditionalInfoSection: View {
         }
         .padding(.vertical, 10)
     }
+}
+
+// MARK: - Back control and pop gesture
+
+/// The always-visible back button pinned to the top-leading corner. Its 40pt
+/// hit area and 24pt chevron match the floating header's reserved slot, so
+/// the two line up pixel for pixel while the header fades in.
+private struct DetailBackButton: View {
+    let inset: CGFloat
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack {
+            HStack {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.white)
+                        .shadow(color: .black.opacity(0.55), radius: 3, x: 0, y: 1)
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityLabel("Back")
+                Spacer()
+            }
+            Spacer()
+        }
+        .padding(.top, max(inset - 6, inset * 0.8))
+        .padding(.leading, 16)
+    }
+}
+
+/// Restores the interactive back swipe: a hidden navigation bar makes UIKit's
+/// default pop-gesture delegate block the edge swipe, so the delegate is
+/// cleared and the gesture re-enabled on the enclosing navigation controller.
+private struct InteractivePopEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        DispatchQueue.main.async {
+            var node: UIViewController? = controller
+            while let current = node {
+                if let navigation = current as? UINavigationController {
+                    if let gesture = navigation.interactivePopGestureRecognizer {
+                        gesture.delegate = nil
+                        gesture.isEnabled = true
+                    }
+                    break
+                }
+                node = current.parent
+            }
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
 // MARK: - Scroll offset tracking

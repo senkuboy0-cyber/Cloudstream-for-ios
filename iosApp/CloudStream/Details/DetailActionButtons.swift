@@ -79,7 +79,7 @@ struct DetailActionButtons: View {
         Button(action: onPlayClick) {
             HStack(spacing: 8) {
                 Image(systemName: "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                 Text(playLabel)
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
@@ -106,7 +106,7 @@ struct DetailActionButtons: View {
             expanded.toggle()
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 24, weight: .semibold))
                 .rotationEffect(.degrees(90 * menuProgress))
                 .foregroundColor(expanded
                     ? theme.scheme.blackBackground
@@ -138,7 +138,7 @@ private struct DetailIconAction: View {
             onClick()
         } label: {
             Image(systemName: icon)
-                .font(.system(size: 19))
+                .font(.system(size: 21))
                 .foregroundColor(active
                     ? theme.scheme.blackBackground
                     : theme.scheme.textColor)
