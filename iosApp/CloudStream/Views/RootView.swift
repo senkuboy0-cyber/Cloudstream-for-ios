@@ -4,6 +4,7 @@ import SwiftUI
 /// Settings — mirrors res/menu/bottom_nav_menu.xml of the Android app.
 struct RootView: View {
     @EnvironmentObject var theme: ThemeManager
+    @ObservedObject private var extensionStore = ExtensionStore.shared
     @State private var selectedTab = 0
 
     var body: some View {
@@ -40,6 +41,14 @@ struct RootView: View {
         }
         .accentColor(theme.scheme.accent)
         .onAppear(perform: styleTabBar)
+        // Extension screens (a settings screen, or a window an extension
+        // shows while the person waits on it) render over every tab.
+        .sheet(item: $extensionStore.extensionScreen, onDismiss: {
+            Task { await extensionStore.userDismissedScreen() }
+        }) { screen in
+            ExtensionScreenView(screen: screen)
+                .environmentObject(theme)
+        }
     }
 
     private var tabSelection: Binding<Int> {

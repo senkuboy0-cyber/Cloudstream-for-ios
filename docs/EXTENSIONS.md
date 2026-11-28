@@ -61,6 +61,32 @@ SwiftUI app ──▶ Cs3Engine (Swift, JSON protocol)
   (CloudStream's WebViewResolver: requests the page makes are reported with
   `webCaptured`, the extension's script runs with `webScript`).
 
+## Extension screens (settings, dialogs, pages)
+
+Extensions can build their own UI in Kotlin — a settings dialog written with
+Android views (`LinearLayout`, `TextView`, `Switch`, …) opened through the
+plugin's `openSettings`. The app supports this end to end:
+
+- A plugin whose class sets `openSettings` reports `hasSettings` when loaded;
+  the extensions screen shows a **gear icon** next to it, and a life-preserver
+  icon when the extension left windows in the background (its Support
+  button, the engine's `popups`/`openPopups`).
+- Opening it calls `openSettings`; the engine runs the plugin's code in the
+  VM and publishes the window it builds as a tree through the `ui` event
+  (only text, controls and structure — like SkyStream's sheet).
+- `ExtensionScreenView` renders that tree with native SwiftUI controls
+  (rows/columns, text, buttons, fields, switches, dropdowns, sliders,
+  progress), and every tap, toggle, edit, select or slide goes back as a
+  `uiAction` (`click`, `check`, `text`, `submit`, `select`, `slide`), so the
+  extension's listeners run exactly as they do on Android.
+- A window that contains a WebView (an extension's own page, e.g. a
+  Cloudflare bypass dialog) opens as a real **WKWebView** through the page
+  protocol (`ExtensionPageCoordinator`): `page`/`navigate`/`eval`/`closePage`
+  ops drive the browser, its events go back as `webPage` (`started`,
+  `finished`, `failed`, `request`, `message`, `call`, `dialog`), its cookies
+  are mirrored into the engine's cookie jar, and the extension's JavaScript
+  interfaces are injected into the page.
+
 ## Engine data directories
 
 | Path (Application Support) | What |
@@ -72,9 +98,9 @@ SwiftUI app ──▶ Cs3Engine (Swift, JSON protocol)
 
 ## Limitations
 
-- Extension screens (a plugin's own settings dialog) are not drawn yet; the
-  app closes pop-up windows automatically so calls complete. A full renderer
-  for the engine's `ui` event trees is planned.
+- An extension screen's tree carries no sizes or colours (the engine's
+  protocol), so the sheet renders the extension's structure with the app's
+  own look; code-drawn icons show as placeholders.
 - The JVM is capped at 512 MB heap (`-Xmx512m`) with the serial collector —
   the same settings SkyStream ships on iOS.
 

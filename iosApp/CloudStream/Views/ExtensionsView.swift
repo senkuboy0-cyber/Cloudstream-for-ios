@@ -72,6 +72,40 @@ struct ExtensionsView: View {
                         Text(extension_.name)
                             .foregroundColor(theme.scheme.textColor)
                         Spacer()
+                        // Extensions that ask for settings open their own
+                        // screen (the engine's openSettings → ui events).
+                        if extension_.hasSettings {
+                            Button {
+                                Task {
+                                    do {
+                                        try await store.openSettings(for: extension_)
+                                    } catch {
+                                        store.reportError(error)
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "gearshape")
+                                    .foregroundColor(theme.scheme.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        // An extension may leave windows in the background
+                        // (its Support button): open them again here.
+                        if !(store.supportPopups[extension_.path] ?? []).isEmpty {
+                            Button {
+                                Task {
+                                    do {
+                                        try await store.openSupportPopups(for: extension_)
+                                    } catch {
+                                        store.reportError(error)
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "lifepreserver")
+                                    .foregroundColor(theme.scheme.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Text("v\(extension_.version)")
                             .font(.system(size: 11))
                             .foregroundColor(theme.scheme.grayTextColor)

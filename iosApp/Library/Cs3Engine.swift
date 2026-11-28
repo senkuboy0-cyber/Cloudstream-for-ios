@@ -244,6 +244,20 @@ final class Cs3Engine {
         _ = try await call(method: "closeUi", params: ["session": session, "force": force])
     }
 
+    /// Opens an extension's own settings screen; answers `{session}` once a
+    /// window shows (the screen itself arrives through `ui` events).
+    func openSettings(path: String) async throws -> Int {
+        let result = try await call(method: "openSettings", params: ["path": path])
+        return (result["session"] as? NSNumber)?.intValue ?? ((result["session"] as? Int) ?? -1)
+    }
+
+    /// Opens the windows an extension left in the background (its Support
+    /// button); answers `{session}` once they are published.
+    func openPopups(path: String) async throws -> Int {
+        let result = try await call(method: "openPopups", params: ["path": path])
+        return (result["session"] as? NSNumber)?.intValue ?? ((result["session"] as? Int) ?? -1)
+    }
+
     /// Applies a person's action to a node of an extension screen.
     func uiAction(session: Int, node: Int, action: String, value: Any?) async throws -> [String: Any] {
         try await call(method: "uiAction", params: [

@@ -15,6 +15,18 @@ final class ExtensionStore: ObservableObject {
     /// Installed extensions, newest first.
     @Published private(set) var installed: [InstalledExtension] = []
 
+    /// Kept background windows per extension (its Support button), title list.
+    @Published private(set) var supportPopups: [String: [String]] = [:]
+
+    /// The extension screen open in the app now (its settings, or a window
+    /// shown while the person waits on it). The views render it as a sheet.
+    @Published var extensionScreen: ExtensionUiScreen?
+
+    /// The session id behind [extensionScreen], kept while the sheet shows:
+    /// the person's own dismissal must still reach the engine, and the
+    /// binding may be nil by the time the dismissal callback runs.
+    private var openSessionId: Int?
+
     /// Extension repositories the user added.
     @Published private(set) var repositories: [ExtensionRepository] = []
 
@@ -81,8 +93,37 @@ final class ExtensionStore: ObservableObject {
         var version: Int
         var providerNames: [String]
         var installedAt: Date
+        /// The plugin asked for a settings screen (`openSettings`); set when
+        /// the engine loads it. Old registries lack the key, so decode soft.
+        var hasSettings: Bool
 
         var id: String { path }
+
+        init(path: String, url: String?, name: String, version: Int,
+             providerNames: [String], installedAt: Date, hasSettings: Bool = false) {
+            self.path = path
+            self.url = url
+            self.name = name
+            self.version = version
+            self.providerNames = providerNames
+            self.installedAt = installedAt
+            self.hasSettings = hasSettings
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case path, url, name, version, providerNames, installedAt, hasSettings
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            path = try container.decode(String.self, forKey: .path)
+            url = try container.decodeIfPresent(String.self, forKey: .url)
+            name = try container.decode(String.self, forKey: .name)
+            version = try container.decode(Int.self, forKey: .version)
+            providerNames = try container.decode([String].self, forKey: .providerNames)
+            installedAt = try container.decode(Date.self, forKey: .installedAt)
+            hasSettings = try container.decodeIfPresent(Bool.self, forKey: .hasSettings) ?? false
+        }
     }
 
     private func loadRegistry() {
@@ -131,13 +172,14 @@ final class ExtensionStore: ObservableObject {
                 // Extension toasts surface as a console note for now.
                 let text = json["text"] as? String ?? ""
                 NSLog("[cs3] toast: %@", text)
-            case "ui", "uiOpened":
-                // Phase 1: extension screens that open while a person waits
-                // are closed again, so calls complete. Full extension UI
-                // rendering is tracked for a later release.
-                self.autoCloseUiSessions(of: json)
+            case "ui":
+                self.showScreen(from: json)
             case "uiClosed":
-                break
+                self.screenEnded(from: json)
+            case "popups":
+                self.updateSupportPopups(from: json)
+            case "restartRequested":
+                self.reloadAfterRestart(from: json)
             default:
                 break
             }
@@ -145,21 +187,102 @@ final class ExtensionStore: ObservableObject {
         eventRemovers.append(remover)
     }
 
-    /// Closes any open UI session from the event (windows, uiOpened), so a
-    /// waiting call such as loadLinks can finish.
-    private func autoCloseUiSessions(of json: [String: Any]) {
-        let session: Int?
-        if let value = json["session"] as? Int {
-            session = value
-        } else {
-            session = nil
+    // MARK: Extension screens
+
+    /// Publishes an extension screen the engine reported (`ui` event): its
+    /// windows render as a sheet; actions go back with `uiAction`.
+    private func showScreen(from json: [String: Any]) {
+        guard let screen = ExtensionUiScreen(event: json) else { return }
+        Task { @MainActor in
+            self.openSessionId = screen.id
+            self.extensionScreen = screen
         }
-        guard let session else { return }
-        // Give the extension a brief moment, then close its window.
-        Task.detached { [weak self] in
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            try? await self?.engine.closeUi(session: session, force: false)
+    }
+
+    /// The engine ended a screen (`uiClosed`): drop ours when it matches, and
+    /// clear the extension's kept windows so its Support button follows.
+    private func screenEnded(from json: [String: Any]) {
+        guard let session = (json["session"] as? NSNumber)?.intValue else { return }
+        let pluginPath = json["plugin"] as? String ?? ""
+        Task { @MainActor in
+            if self.openSessionId == session {
+                self.openSessionId = nil
+            }
+            if self.extensionScreen?.id == session {
+                self.extensionScreen = nil
+            }
+            if !pluginPath.isEmpty {
+                self.supportPopups[pluginPath] = nil
+            }
         }
+    }
+
+    /// The engine kept an extension's background windows for its Support
+    /// button (`popups` event).
+    private func updateSupportPopups(from json: [String: Any]) {
+        let pluginPath = json["plugin"] as? String ?? ""
+        let titles = json["titles"] as? [String] ?? []
+        guard !pluginPath.isEmpty else { return }
+        Task { @MainActor in
+            if titles.isEmpty {
+                self.supportPopups[pluginPath] = nil
+            } else {
+                self.supportPopups[pluginPath] = titles
+            }
+        }
+    }
+
+    /// An extension asked to restart itself (`restartRequested`): reload it,
+    /// as the engine's spec says the app does.
+    private func reloadAfterRestart(from json: [String: Any]) {
+        let pluginPath = json["plugin"] as? String ?? ""
+        guard !pluginPath.isEmpty else { return }
+        Task { @MainActor in
+            guard let target = self.installed.first(where: { $0.path == pluginPath }) else { return }
+            await self.reload(target)
+        }
+    }
+
+    /// Surfaces an engine failure in the extensions screen.
+    func reportError(_ error: Error) {
+        lastError = error.localizedDescription
+    }
+
+    /// Opens an extension's own settings screen; the sheet appears when the
+    /// engine's `ui` event lands.
+    func openSettings(for extension_: InstalledExtension) async throws {
+        try await ensureEngineRunning()
+        _ = try await engine.openSettings(path: extension_.path)
+    }
+
+    /// Opens an extension's kept background windows (its Support button).
+    func openSupportPopups(for extension_: InstalledExtension) async throws {
+        try await ensureEngineRunning()
+        _ = try await engine.openPopups(path: extension_.path)
+    }
+
+    /// Applies one of the person's actions to a node of the open screen.
+    func act(node: Int, action: String, value: Any?) async {
+        guard let screen = extensionScreen else { return }
+        _ = try? await engine.uiAction(session: screen.id, node: node, action: action, value: value)
+    }
+
+    /// Closes the top window as Back would: the extension hears it when its
+    /// dialog is cancelable or listens for Back.
+    func closeTopWindow() async {
+        guard let screen = extensionScreen, let root = screen.topWindow?.root else { return }
+        await act(node: root.id, action: "close", value: nil)
+    }
+
+    /// The person dismissed the sheet themselves (swipe, Close): close the
+    /// session as Back would, unless the engine already ended it.
+    func userDismissedScreen() async {
+        guard let session = openSessionId else { return }
+        openSessionId = nil
+        if extensionScreen?.id == session {
+            extensionScreen = nil
+        }
+        try? await engine.closeUi(session: session, force: false)
     }
 
     private func handleWebRequest(_ json: [String: Any]) {
@@ -198,8 +321,9 @@ final class ExtensionStore: ObservableObject {
             try? await self.engine.setRepositories(repositoryList)
             for extension_ in self.installed {
                 guard !self.removedPaths.contains(extension_.path) else { continue }
-                if (try? await self.engine.loadPlugin(path: extension_.path, url: extension_.url)) != nil {
+                if let answer = try? await self.engine.loadPlugin(path: extension_.path, url: extension_.url) {
                     self.loadedPaths.insert(extension_.path)
+                    self.recordLoadAnswer(path: extension_.path, json: answer)
                 }
             }
             await self.refreshProviders()
@@ -285,6 +409,7 @@ final class ExtensionStore: ObservableObject {
         }
 
         loadedPaths.insert(path)
+        recordLoadAnswer(path: path, json: raw)
         if let index = installed.firstIndex(where: { $0.path == path }) {
             installed[index].name = answer.pluginName
             installed[index].version = answer.version
@@ -323,12 +448,23 @@ final class ExtensionStore: ObservableObject {
     /// Loads a plugin again after its file changed.
     func reload(_ extension_: InstalledExtension) async {
         if engineStarted {
-            let raw = try? await engine.reloadPlugin(path: extension_.path, url: extension_.url)
-            if let raw, (try? ExtensionLoadAnswer(json: raw, pluginPath: extension_.path)) != nil {
+            if let raw = try? await engine.reloadPlugin(path: extension_.path, url: extension_.url) {
                 loadedPaths.insert(extension_.path)
+                recordLoadAnswer(path: extension_.path, json: raw)
             }
         }
         await refreshProviders()
+    }
+
+    /// Keeps the registry's `hasSettings` in step with what the engine loaded
+    /// (a plugin's `openSettings` decides whether the gear icon shows).
+    private func recordLoadAnswer(path: String, json: [String: Any]) {
+        guard let answer = ExtensionLoadAnswer(json: json, pluginPath: path),
+              let index = installed.firstIndex(where: { $0.path == path }) else { return }
+        if installed[index].hasSettings != answer.hasSettings {
+            installed[index].hasSettings = answer.hasSettings
+            saveRegistry()
+        }
     }
 
     // MARK: Repositories

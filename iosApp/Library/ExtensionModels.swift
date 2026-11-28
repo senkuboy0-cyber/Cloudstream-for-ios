@@ -3,6 +3,101 @@ import Foundation
 /// Models for data returned by CloudStream extensions through the CS3 engine.
 /// The JSON shapes match the engine's mappers (verified against the engine).
 
+// MARK: - Extension screens (windows the engine's UiTree publishes)
+
+/// One view of an extension screen's tree, as the engine's `UiTree.node` writes
+/// it: only kind, state and structure — never sizes or colours. The id is the
+/// engine's node number; actions sent back with `uiAction` use it.
+struct ExtensionUiNode: Identifiable {
+    let id: Int
+    let kind: String
+    var text: String?
+    var hint: String?
+    /// text, number, password, email, url or multiline.
+    var input: String?
+    var checked: Bool?
+    var heading: Bool
+    var tappable: Bool
+    var label: String?
+    var enabled: Bool
+    var weight: Double?
+    var options: [String]
+    var selected: Int?
+    var value: Int?
+    var max: Int?
+    var children: [ExtensionUiNode]
+
+    init?(json: [String: Any]) {
+        guard let id = (json["id"] as? NSNumber)?.intValue,
+              let kind = json["kind"] as? String else { return nil }
+        self.id = id
+        self.kind = kind
+        text = json["text"] as? String
+        hint = json["hint"] as? String
+        input = json["input"] as? String
+        checked = (json["checked"] as? NSNumber)?.boolValue
+        heading = json["heading"] as? Bool ?? false
+        tappable = json["tappable"] as? Bool ?? false
+        label = json["label"] as? String
+        enabled = json["enabled"] as? Bool ?? true
+        weight = (json["weight"] as? NSNumber)?.doubleValue
+        options = json["options"] as? [String] ?? []
+        selected = (json["selected"] as? NSNumber)?.intValue
+        value = (json["value"] as? NSNumber)?.intValue
+        max = (json["max"] as? NSNumber)?.intValue
+        children = (json["children"] as? [[String: Any]])?.compactMap(ExtensionUiNode.init) ?? []
+    }
+
+    /// A title-ish view's words: its text, else its content description.
+    var words: String? {
+        if let text, !text.isEmpty { return text }
+        if let label, !label.isEmpty { return label }
+        return nil
+    }
+}
+
+/// One window of an extension screen, as the engine's `UiTree.window` writes
+/// it. `kind` is the host's window style ("dialog", "sheet" or "alert");
+/// a window holding the extension's own web page carries a `page` node.
+struct ExtensionUiWindow: Identifiable {
+    let id: String
+    let kind: String
+    let title: String?
+    let cancelable: Bool
+    let fullScreen: Bool
+    let root: ExtensionUiNode?
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String,
+              let kind = json["kind"] as? String else { return nil }
+        self.id = id
+        self.kind = kind
+        title = json["title"] as? String
+        cancelable = json["cancelable"] as? Bool ?? true
+        fullScreen = json["fullScreen"] as? Bool ?? false
+        root = (json["root"] as? [String: Any]).flatMap(ExtensionUiNode.init)
+    }
+}
+
+/// One extension screen open in the app: the engine's `ui` event payload.
+/// Windows come bottom to top; the app shows the last one, and the engine
+/// republishes the rest when it closes.
+struct ExtensionUiScreen: Identifiable {
+    let id: Int
+    let pluginPath: String
+    var windows: [ExtensionUiWindow]
+
+    init?(event: [String: Any]) {
+        guard let id = (event["session"] as? NSNumber)?.intValue else { return nil }
+        self.id = id
+        pluginPath = event["plugin"] as? String ?? ""
+        windows = (event["windows"] as? [[String: Any]])?.compactMap(ExtensionUiWindow.init) ?? []
+    }
+
+    /// The window the person sees: the last one published.
+    var topWindow: ExtensionUiWindow? { windows.last }
+}
+
 struct ExtensionProvider: Identifiable, Hashable {
     let name: String
     let mainUrl: String

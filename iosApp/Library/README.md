@@ -9,9 +9,10 @@ part of the app knows how the engine works.
 | Path | What it is |
 |---|---|
 | `Cs3Engine.swift` | Swift protocol client for the engine (JSON over JNI, answers matched by id) |
-| `ExtensionStore.swift` | Plugin registry and repository management: engine start-up, install/uninstall of `.cs3` files, `repo.json` parsing, provider calls for the rest of the app. Core logic (Combine only, no SwiftUI) — views observe its published state |
+| `ExtensionStore.swift` | Plugin registry and repository management: engine start-up, install/uninstall of `.cs3` files, `repo.json` parsing, provider calls for the rest of the app, and the extension screen lifecycle (`openSettings`, `ui` events, `uiAction`). Core logic (Combine only, no SwiftUI) — views observe its published state |
 | `ExtensionModels.swift` | Engine JSON → shared UI models (`UICard`, `UIEpisode`, `UILink`, ...) |
 | `ExtensionWebHandler.swift` | Answers the engine's `webRequest` events through WKWebView (`solve`, `fetch`, `resolve`) |
+| `ExtensionPageBrowser.swift` | The browser behind an extension's own WebView windows: a WKWebView per page (`page`/`navigate`/`eval`/`closePage` ops), its events, cookies, JavaScript interfaces and dialogs reported back through `webPage` |
 | `Cs3Host/` | Objective-C JNI host (`Cs3JvmHost.m`): boots the embedded VM on 8 MB worker threads and bridges requests to `dev.akash.cs3engine.jvm.EmbeddedEntry` |
 | `engine/` | The 67 engine jars bundled as a folder reference — the JVM class path at startup (`<bundle>/engine/*.jar`) |
 | `OpenJDKRuntime.xcframework` | Embedded OpenJDK Zero VM (interpreter-only, arm64) built from SkyStream's `tool/ios` scripts |

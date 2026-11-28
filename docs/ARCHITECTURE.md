@@ -96,9 +96,16 @@ self-contained `iosApp/Library/` folder:
   `UIEpisode`, `UILink`).
 - `iosApp/Library/ExtensionStore.swift` — plugin registry,
   repository parsing (`repo.json`), install/uninstall, engine start-up and the
-  gateway the view models use (core logic, no SwiftUI).
+  gateway the view models use. Also owns the extension screen lifecycle:
+  `openSettings`/`openPopups` calls, the `ui`/`uiClosed`/`popups` events and
+  `uiAction` forwarding (core logic, no SwiftUI).
+- `iosApp/Library/ExtensionPageBrowser.swift` — the app's browser for an
+  extension's own pages: a WKWebView per engine page rid, driven by the
+  `page`/`navigate`/`eval`/`closePage` ops, reporting `started`/`finished`/
+  `failed`/`request`/interface calls/dialogs back through `webPage`.
 - `iosApp/Library/ExtensionWebHandler.swift` — WKWebView
-  answers to the engine's `webRequest` events (`solve`, `fetch`, `resolve`).
+  answers to the engine's `webRequest` events (`solve`, `fetch`, `resolve`;
+  page ops route to the page coordinator).
 - `iosApp/Library/engine/` — the engine jars bundled as a
   folder reference; the JVM class path at start-up.
 - `iosApp/Library/cs3_engine/` — the complete upstream `cs3_engine` source

@@ -31,14 +31,12 @@ final class ExtensionWebHandler: NSObject {
             answerFetch(rid: rid, event: event, urlString: urlString)
         case "resolve":
             answerResolve(rid: rid, event: event, urlString: urlString)
-        case "page", "navigate", "closePage":
-            // Extension screens' own pages are not rendered yet; the
-            // protocol needs no answer for these ops.
-            break
-        case "eval":
-            // An eval always expects an answer; without a rendered page it
-            // answers empty.
-            Task { try? await self.engine.webAnswer(rid: rid, answer: ["result": ""]) }
+        case "page", "navigate", "closePage", "eval":
+            // An extension screen's own web page: the page coordinator owns
+            // the real browser behind it (see ExtensionPageBrowser.swift).
+            Task { @MainActor in
+                ExtensionPageCoordinator.shared.handle(event: event)
+            }
         default:
             // Everything else (the default) is a bot check to solve.
             answerSolve(rid: rid, urlString: urlString)
