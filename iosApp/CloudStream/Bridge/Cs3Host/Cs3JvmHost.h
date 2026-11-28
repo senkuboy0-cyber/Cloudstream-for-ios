@@ -10,7 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// the Flutter method channel replaced by an Objective-C block interface.
 @interface Cs3JvmHost : NSObject
 
-+ (instancetype)sharedHost;
++ (instancetype)shared;
 
 /// Called on an engine thread whenever the engine emits an event (a JSON
 /// object string). Always called on the main queue.

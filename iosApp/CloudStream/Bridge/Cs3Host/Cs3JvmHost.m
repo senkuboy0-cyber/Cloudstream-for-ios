@@ -18,18 +18,6 @@ static jmethodID gSubmit;
 static NSMutableDictionary<NSNumber *, void (^)(NSString *)> *gPending;
 static int64_t gNextToken;
 
-@implementation Cs3JvmHost
-
-+ (instancetype)sharedHost {
-    static Cs3JvmHost *instance;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        instance = [[Cs3JvmHost alloc] init];
-        gPending = [NSMutableDictionary dictionary];
-    });
-    return instance;
-}
-
 #pragma mark - JNI helpers
 
 // UTF-16 in and out: JNI's "UTF" calls use modified UTF-8, which mangles emoji.
@@ -79,7 +67,7 @@ static NSString *ErrorResponse(NSString *type, NSString *message) {
 static void JNICALL Emit(JNIEnv *env, jclass entry, jstring event) {
     NSString *message = NSStringFrom(env, event);
     if (message == nil) return;
-    void (^handler)(NSString *) = [Cs3JvmHost sharedHost].eventHandler;
+    void (^handler)(NSString *) = [Cs3JvmHost shared].eventHandler;
     if (handler == nil) return;
     NSString *copied = [message copy];
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -109,8 +97,8 @@ static NSArray<NSString *> *EngineJars(NSString *engineDir) {
 }
 
 /// Finds OpenJDKRuntime.framework inside the running app bundle. On iOS app
-/// bundles there is one Frameworks directory; both bundle accessors resolve to
-/// it, but be explicit and check both.
+/// bundles there is one Frameworks directory; both bundle accessors resolve
+/// to it, but be explicit and check both.
 static NSString *OpenJDKFrameworkPath(void) {
     NSBundle *bundle = [NSBundle mainBundle];
     NSArray<NSString *> *candidates = @[
@@ -125,7 +113,8 @@ static NSString *OpenJDKFrameworkPath(void) {
     return nil;
 }
 
-/// Creates the VM on the calling (big-stack) thread and starts the engine. Returns an error message or nil.
+/// Creates the VM on the calling (big-stack) thread and starts the engine.
+/// Returns an error message or nil.
 static NSString *StartVM(NSString *engineDir, NSString *dataDir) {
     NSString *framework = OpenJDKFrameworkPath();
     if (framework == nil) return @"OpenJDKRuntime.framework is missing from the app bundle";
@@ -273,11 +262,21 @@ static NSString *StartVM(NSString *engineDir, NSString *dataDir) {
 }
 @end
 
-#pragma mark - Public interface
+#pragma mark - Host
 
 @implementation Cs3JvmHost {
     NSString *_engineDir;
     Cs3JvmWorkers *_workers;
+}
+
++ (instancetype)shared {
+    static Cs3JvmHost *instance;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        instance = [[Cs3JvmHost alloc] init];
+        gPending = [NSMutableDictionary dictionary];
+    });
+    return instance;
 }
 
 - (instancetype)init {
