@@ -48,7 +48,10 @@ object DataStore {
     }
 
     fun <T> Context.setKey(path: String, value: T) {
-        getSharedPrefs().edit().putString(path, value?.toJson()).apply()
+        // toJsonLiteral, not toJson: the library's toJson keeps strings raw,
+        // and a key stored raw ("") then read with the app's inline getKey
+        // (kotlinx decode) throws where Android's app store JSON-encodes.
+        getSharedPrefs().edit().putString(path, value?.toJsonLiteral()).apply()
     }
 
     fun <T : Any> Context.getKey(path: String, valueType: Class<T>): T? = try {

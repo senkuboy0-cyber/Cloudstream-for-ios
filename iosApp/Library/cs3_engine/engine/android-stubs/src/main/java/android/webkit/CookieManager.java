@@ -20,4 +20,8 @@ public class CookieManager {
         WebCookies.clear();
         if (callback != null) callback.onReceiveValue(true);
     }
+
+    /** Third-party cookies are accepted like Android's default; nothing to gate here. */
+    public void setAcceptThirdPartyCookies(WebView webView, boolean accept) {}
+    public boolean getAcceptThirdPartyCookies(WebView webView) { return true; }
 }

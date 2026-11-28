@@ -4,8 +4,13 @@ import WebKit
 /// Renders an extension screen the engine published (`ui` event): the tree
 /// the extension built with Android views, drawn here with native SwiftUI
 /// controls — same text, same controls, same structure (the protocol's
-/// "only text, controls, structure", like SkyStream's sheet). Every tap,
+/// "only text, controls and structure", like SkyStream's sheet). Every tap,
 /// toggle, edit or slide goes back to the engine as a `uiAction`.
+///
+/// The tree carries no sizes or colours, so the look is the app's own,
+/// modelled on CloudStream's dark Material screens: card rows, icon circles,
+/// filled buttons, pill tabs. What a node does (tappable, disabled, checked,
+/// heading, label) decides both the control and its affordance.
 struct ExtensionScreenView: View {
     @EnvironmentObject var theme: ThemeManager
     @ObservedObject private var store = ExtensionStore.shared
@@ -25,7 +30,7 @@ struct ExtensionScreenView: View {
                 if let root = window?.root {
                     ScrollView {
                         render(root)
-                            .padding(16)
+                            .padding(window?.fullScreen == true ? 0 : 16)
                     }
                 } else {
                     Text("The extension shows an empty screen.")
@@ -65,17 +70,102 @@ struct ExtensionScreenView: View {
     /// exactly the set the engine's `UiTree` writes. Returns AnyView: the
     /// recursion would otherwise make the opaque type refer to itself.
     private func render(_ node: ExtensionUiNode) -> AnyView {
-        let disabled = !node.enabled
         switch node.kind {
         case "column":
-            return AnyView(
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(node.children) { render($0) }
-                })
+            return AnyView(columnNode(node))
         case "row":
+            return AnyView(rowNode(node))
+        case "list":
+            return AnyView(listNode(node))
+        case "text":
+            return AnyView(textNode(node))
+        case "button":
+            return AnyView(buttonNode(node))
+        case "field":
+            return AnyView(fieldNode(node))
+        case "switch":
+            return AnyView(switchNode(node))
+        case "checkbox":
+            return AnyView(checkNode(node, onIcon: "checkmark.circle.fill", offIcon: "circle"))
+        case "radio":
+            return AnyView(checkNode(node, onIcon: "record.circle.fill", offIcon: "circle"))
+        case "dropdown":
+            return AnyView(dropdownNode(node))
+        case "slider":
+            return AnyView(sliderNode(node))
+        case "progress":
+            return AnyView(progressNode(node))
+        case "iconButton":
+            return AnyView(iconButtonNode(node))
+        case "image":
+            return AnyView(imageNode(node))
+        case "page":
+            return AnyView(pageNode(node))
+        default:
+            return AnyView(otherNode(node))
+        }
+    }
+
+    /// A container the extension can tap (a settings row, a card): the whole
+    /// block sends `click`, with a card look when it carries content.
+    private func tappableContainer(_ node: ExtensionUiNode, content: some View) -> AnyView {
+        let body = content
+            .contentShape(Rectangle())
+            .padding(node.kind == "row" ? 12 : 10)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(theme.scheme.grayTextColor.opacity(0.10))
+            )
+        if node.tappable {
             return AnyView(
-                HStack(alignment: .center, spacing: 10) {
-                    ForEach(node.children) { child in
+                Button {
+                    send(node: node, action: "click")
+                } label: {
+                    body
+                }
+                .buttonStyle(.plain)
+                .opacity(node.enabled ? 1 : 0.4))
+        }
+        return AnyView(body.opacity(node.enabled ? 1 : 0.4))
+    }
+
+    private func columnNode(_ node: ExtensionUiNode) -> AnyView {
+        let children = node.children
+        // A column holding one heading above plain texts reads as a card's
+        // text block: title, then its subtitles in the smaller grey style.
+        var styled: [(ExtensionUiNode, Bool)] = []
+        var afterHeading = false
+        for child in children {
+            let isSubtitle = child.kind == "text" && !child.heading && afterHeading
+            styled.append((child, isSubtitle))
+            afterHeading = child.kind == "text" && child.heading
+        }
+        let stack = VStack(alignment: .leading, spacing: 8) {
+            ForEach(styled, id: \.0.id) { child, subtitle in
+                subtitleNode(child, subtitle: subtitle)
+            }
+        }
+        if node.tappable {
+            return tappableContainer(node, content: stack)
+        }
+        return AnyView(stack.opacity(node.enabled ? 1 : 0.4))
+    }
+
+    private func rowNode(_ node: ExtensionUiNode) -> AnyView {
+        let children = node.children
+        // A row of tappable texts (three or more) reads as the tab/chip strip
+        // extensions build their filters with: equal chips, no wrapping.
+        let chipStrip = children.count >= 3 && children.allSatisfy { $0.kind == "text" && $0.tappable }
+        let stack: AnyView
+        if chipStrip {
+            stack = AnyView(
+                HStack(alignment: .center, spacing: 8) {
+                    ForEach(children) { chip in chipNode(chip) }
+                })
+        } else {
+            stack = AnyView(
+                HStack(alignment: .center, spacing: 12) {
+                    ForEach(children) { child in
                         if child.weight != nil {
                             render(child).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
@@ -83,155 +173,168 @@ struct ExtensionScreenView: View {
                         }
                     }
                 })
-        case "list":
-            return AnyView(
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(node.children) { render($0) }
-                })
-        case "text":
-            return AnyView(textNode(node))
-        case "button":
-            return AnyView(
-                Button {
-                    send(node: node, action: "click")
-                } label: {
-                    Text(node.words ?? "Button")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(theme.scheme.accent.opacity(0.16))
-                        .foregroundColor(theme.scheme.accent)
-                        .cornerRadius(12)
-                }
-                .disabled(disabled))
-        case "field":
-            return AnyView(fieldNode(node))
-        case "switch":
-            return AnyView(
-                Toggle(isOn: Binding(
-                    get: { node.checked ?? false },
-                    set: { newValue in send(node: node, action: "check", value: newValue) }
-                )) {
-                    if let words = node.words {
-                        Text(words).foregroundColor(theme.scheme.textColor)
-                    }
-                }
-                .disabled(disabled))
-        case "checkbox":
-            return AnyView(toggleNode(node, onIcon: "checkmark.square.fill", offIcon: "square"))
-        case "radio":
-            return AnyView(toggleNode(node, onIcon: "record.circle.fill", offIcon: "circle"))
-        case "dropdown":
-            return AnyView(
-                Menu {
-                    ForEach(Array(node.options.enumerated()), id: \.offset) { index, option in
-                        Button(option) {
-                            send(node: node, action: "select", value: index)
-                        }
-                    }
-                } label: {
-                    HStack {
-                        Text(node.options.indices.contains(node.selected ?? -1)
-                             ? node.options[node.selected ?? 0]
-                             : (node.words ?? "Choose"))
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 11))
-                    }
-                    .foregroundColor(theme.scheme.textColor)
-                }
-                .disabled(disabled))
-        case "slider":
-            return AnyView(
-                Slider(
-                    value: Binding(
-                        get: { Double(node.value ?? 0) },
-                        set: { newValue in send(node: node, action: "slide", value: Int(newValue.rounded())) }
-                    ),
-                    in: 0...Double(max(node.max ?? 100, 1))
-                )
-                .disabled(disabled))
-        case "progress":
-            return AnyView(
-                Group {
-                    if node.max != nil, node.max != 0, node.value != nil {
-                        ProgressView(value: Double(node.value ?? 0), total: Double(node.max ?? 1))
-                    } else {
-                        ProgressView()
-                    }
-                })
-        case "iconButton":
-            return AnyView(
-                Button {
-                    send(node: node, action: "click")
-                } label: {
-                    Image(systemName: iconName(for: node))
-                        .foregroundColor(theme.scheme.textColor)
-                        .padding(8)
-                }
-                .disabled(disabled))
-        case "image":
-            return AnyView(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.scheme.grayTextColor.opacity(0.15))
-                    if let words = node.words {
-                        Text(words)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.scheme.grayTextColor)
-                            .multilineTextAlignment(.center)
-                            .padding(4)
-                    }
-                }
-                .frame(width: 56, height: 56))
-        case "page":
-            return AnyView(pageNode(node))
-        default:
-            // A bare view: keep nothing for it, like the engine's own read.
-            return AnyView(
-                Group {
-                    if node.tappable {
-                        Button { send(node: node, action: "click") } label: {
-                            if let words = node.words {
-                                Text(words).foregroundColor(theme.scheme.textColor)
-                            }
-                        }
-                        .disabled(disabled)
-                    } else if let words = node.words {
-                        Text(words).foregroundColor(theme.scheme.textColor)
-                    }
-                })
         }
+        if node.tappable {
+            return tappableContainer(node, content: stack)
+        }
+        return AnyView(stack.opacity(node.enabled ? 1 : 0.4))
     }
 
-    private func textNode(_ node: ExtensionUiNode) -> some View {
-        Group {
-            if node.heading {
-                Text(node.words ?? "")
-                    .font(.system(size: 20, weight: .bold))
-            } else {
-                Text(node.words ?? "")
-                    .font(.system(size: 15))
-            }
-        }
-        .foregroundColor(theme.scheme.textColor)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func toggleNode(_ node: ExtensionUiNode, onIcon: String, offIcon: String) -> some View {
-        Button {
-            send(node: node, action: "check", value: !(node.checked ?? false))
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: (node.checked ?? false) ? onIcon : offIcon)
+    /// One chip of a tab strip: centered words on a tinted pill.
+    private func chipNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Button {
+                send(node: node, action: "click")
+            } label: {
+                Text(node.words ?? node.label ?? "")
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(theme.scheme.accent.opacity(0.16))
+                    )
                     .foregroundColor(theme.scheme.accent)
-                if let words = node.words {
-                    Text(words).foregroundColor(theme.scheme.textColor)
-                }
             }
-        }
-        .disabled(!node.enabled)
+            .buttonStyle(.plain)
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.4))
     }
 
+    /// A list (a dialog's single-choice items, a RecyclerView): the tree's
+    /// items carry no click of their own — on Android the list's item click
+    /// answers for them (`UiActions` routes a tap on a list's item to
+    /// `performItemClick`), so every item here taps as one.
+    private func listNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(node.children) { item in
+                    Button {
+                        send(node: item, action: "click")
+                    } label: {
+                        HStack(spacing: 10) {
+                            render(item)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.scheme.grayTextColor)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!node.enabled)
+                }
+            })
+    }
+
+    /// Texts: a tap (the extensions build their buttons from TextViews), a
+    /// title, a section label, or a subtitle under a heading.
+    private func textNode(_ node: ExtensionUiNode) -> AnyView {
+        if node.tappable {
+            return AnyView(actionText(node))
+        }
+        return AnyView(plainText(node, subtitle: false))
+    }
+
+    private func subtitleNode(_ node: ExtensionUiNode, subtitle: Bool) -> AnyView {
+        if node.kind == "text" && !node.tappable {
+            return AnyView(plainText(node, subtitle: subtitle))
+        }
+        return AnyView(render(node))
+    }
+
+    /// The words of a tappable text, styled as the extension's button.
+    private func actionText(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Button {
+                send(node: node, action: "click")
+            } label: {
+                Text(node.words ?? node.label ?? "")
+                    .font(.system(size: 15, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(theme.scheme.accent.opacity(0.18))
+                    )
+                    .foregroundColor(theme.scheme.accent)
+            }
+            .buttonStyle(.plain)
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.4))
+    }
+
+    private func plainText(_ node: ExtensionUiNode, subtitle: Bool) -> some View {
+        let words = node.words ?? ""
+        let sectionLabel = isSectionLabel(words)
+        let color: Color = (subtitle || sectionLabel) ? theme.scheme.grayTextColor : theme.scheme.textColor
+        return Group {
+            if node.heading {
+                Text(words)
+                    .font(.system(size: words.count > 24 ? 20 : 22, weight: .bold))
+                    .foregroundColor(theme.scheme.textColor)
+            } else if sectionLabel {
+                Text(words)
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(1.2)
+                    .textCase(.uppercase)
+                    .foregroundColor(theme.scheme.grayTextColor)
+            } else if subtitle {
+                Text(words)
+                    .font(.system(size: 13))
+                    .foregroundColor(theme.scheme.grayTextColor)
+            } else {
+                Text(words)
+                    .font(.system(size: 15))
+                    .foregroundColor(theme.scheme.textColor)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(node.enabled ? 1 : 0.4)
+    }
+
+    /// Short all-caps words the extension used as a section label ("WOW",
+    /// "SERVER & API"), not as body text.
+    private func isSectionLabel(_ words: String) -> Bool {
+        let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 26 else { return false }
+        let letters = trimmed.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+        guard !letters.isEmpty else { return false }
+        return letters.allSatisfy { CharacterSet.uppercaseLetters.contains($0) }
+    }
+
+    /// A real android Button: the app's filled primary action.
+    private func buttonNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Button {
+                send(node: node, action: "click")
+            } label: {
+                HStack(spacing: 8) {
+                    if let label = node.label, node.words == nil || node.words?.isEmpty == true {
+                        Image(systemName: iconName(for: label))
+                    }
+                    Text(node.words ?? node.label ?? "Button")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(theme.scheme.accent.opacity(node.enabled ? 0.85 : 0.35))
+                )
+                .foregroundColor(.white)
+            }
+            .buttonStyle(.plain)
+            .disabled(!node.enabled))
+    }
+
+    /// An EditText, the app's filled field look.
     private func fieldNode(_ node: ExtensionUiNode) -> some View {
         let binding = Binding(
             get: { fieldTexts[node.id] ?? node.text ?? "" },
@@ -250,13 +353,177 @@ struct ExtensionScreenView: View {
                     .onSubmit { send(node: node, action: "submit") }
             }
         }
+        .font(.system(size: 15))
+        .foregroundColor(theme.scheme.textColor)
         .keyboardType(keyboard(for: node.input))
         .autocapitalization(.none)
         .disableAutocorrection(true)
-        .padding(10)
-        .background(theme.scheme.grayTextColor.opacity(0.12))
-        .cornerRadius(8)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(theme.scheme.grayTextColor.opacity(0.14))
+        )
         .disabled(!node.enabled)
+        .opacity(node.enabled ? 1 : 0.4)
+    }
+
+    private func switchNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Toggle(isOn: Binding(
+                get: { node.checked ?? false },
+                set: { newValue in send(node: node, action: "check", value: newValue) }
+            )) {
+                if let words = node.words, !words.isEmpty {
+                    Text(words).foregroundColor(theme.scheme.textColor)
+                }
+            }
+            .toggleStyle(SwitchToggleStyle(tint: theme.scheme.accent))
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.4))
+    }
+
+    /// A checkbox or radio: the blue check circle of CloudStream's lists.
+    private func checkNode(_ node: ExtensionUiNode, onIcon: String, offIcon: String) -> AnyView {
+        let checked = node.checked ?? false
+        return AnyView(
+            Button {
+                send(node: node, action: "check", value: !checked)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: checked ? onIcon : offIcon)
+                        .font(.system(size: 24))
+                        .foregroundColor(checked ? theme.scheme.accent : theme.scheme.grayTextColor)
+                    if let words = node.words, !words.isEmpty {
+                        Text(words)
+                            .font(.system(size: 15))
+                            .foregroundColor(theme.scheme.textColor)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.4))
+    }
+
+    private func dropdownNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Menu {
+                ForEach(Array(node.options.enumerated()), id: \.offset) { index, option in
+                    Button(option) {
+                        send(node: node, action: "select", value: index)
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(node.options.indices.contains(node.selected ?? -1)
+                         ? node.options[node.selected ?? 0]
+                         : (node.words ?? "Choose"))
+                        .font(.system(size: 15, weight: .medium))
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11))
+                }
+                .foregroundColor(theme.scheme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(theme.scheme.accent.opacity(0.14))
+                )
+            }
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.4))
+    }
+
+    private func sliderNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Slider(
+                value: Binding(
+                    get: { Double(node.value ?? 0) },
+                    set: { newValue in send(node: node, action: "slide", value: Int(newValue.rounded())) }
+                ),
+                in: 0...Double(max(node.max ?? 100, 1))
+            )
+            .accentColor(theme.scheme.accent)
+            .disabled(!node.enabled))
+    }
+
+    private func progressNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Group {
+                if node.max != nil, node.max != 0, node.value != nil {
+                    ProgressView(value: Double(node.value ?? 0), total: Double(node.max ?? 1))
+                        .progressViewStyle(LinearProgressViewStyle(tint: theme.scheme.accent))
+                } else {
+                    ProgressView()
+                        .tint(theme.scheme.accent)
+                }
+            })
+    }
+
+    /// An ImageButton: its label names the icon ("Back", "Search", "Rename",
+    /// "Move up"), drawn with the app's tinted circle look.
+    private func iconButtonNode(_ node: ExtensionUiNode) -> AnyView {
+        AnyView(
+            Button {
+                send(node: node, action: "click")
+            } label: {
+                Image(systemName: iconName(for: node.label ?? node.words ?? ""))
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(theme.scheme.accent)
+                    .padding(10)
+                    .background(
+                        Circle()
+                            .fill(theme.scheme.accent.opacity(0.14))
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.4))
+    }
+
+    /// An ImageView: the protocol can't carry its drawing, so the app draws a
+    /// placeholder — an SF Symbol when the view's content description names
+    /// one, else a tinted square. A tappable image (extensions build icon
+    /// buttons from ImageViews) clicks.
+    private func imageNode(_ node: ExtensionUiNode) -> AnyView {
+        let placeholder = iconPlaceholder(node)
+        if node.tappable {
+            return AnyView(
+                Button {
+                    send(node: node, action: "click")
+                } label: { placeholder }
+                .buttonStyle(.plain)
+                .disabled(!node.enabled)
+                .opacity(node.enabled ? 1 : 0.4))
+        }
+        return AnyView(placeholder.opacity(node.enabled ? 1 : 0.4))
+    }
+
+    private func iconPlaceholder(_ node: ExtensionUiNode) -> some View {
+        let name = iconName(for: node.label ?? node.words ?? "")
+        let labelled = !(node.label ?? node.words ?? "").isEmpty
+        return Group {
+            if labelled {
+                Image(systemName: name)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundColor(theme.scheme.accent)
+                    .padding(11)
+                    .background(
+                        Circle()
+                            .fill(theme.scheme.accent.opacity(0.14))
+                    )
+            } else {
+                Image(systemName: "app.glyph")
+                    .font(.system(size: 16))
+                    .foregroundColor(theme.scheme.grayTextColor)
+                    .frame(width: 40, height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(theme.scheme.grayTextColor.opacity(0.16))
+                    )
+            }
+        }
     }
 
     /// The extension's own web view: the page coordinator's browser.
@@ -264,6 +531,8 @@ struct ExtensionScreenView: View {
     private func pageNode(_ node: ExtensionUiNode) -> some View {
         if let page = pageCoordinator.page(in: screen.id, at: node.id) {
             RemotePageView(page: page)
+                .frame(minHeight: 320)
+                .clipped()
         } else {
             VStack(spacing: 8) {
                 ProgressView()
@@ -271,17 +540,71 @@ struct ExtensionScreenView: View {
                     .font(.system(size: 13))
                     .foregroundColor(theme.scheme.grayTextColor)
             }
-            .frame(maxWidth: .infinity, minHeight: 160)
+            .frame(maxWidth: .infinity, minHeight: 220)
         }
     }
 
-    private func iconName(for node: ExtensionUiNode) -> String {
-        let words = (node.label ?? node.text ?? "").lowercased()
-        if words.contains("back") || words.contains("arrow") { return "chevron.left" }
-        if words.contains("menu") || words.contains("more") || words.contains("dots") { return "ellipsis" }
-        if words.contains("close") || words.contains("cancel") { return "xmark" }
-        if words.contains("search") { return "magnifyingglass" }
-        return "circle.fill"
+    /// A bare view (a divider, a spacer): keep its tap when it has one, as
+    /// the engine's own read does.
+    private func otherNode(_ node: ExtensionUiNode) -> AnyView {
+        if node.tappable {
+            return AnyView(
+                Button {
+                    send(node: node, action: "click")
+                } label: {
+                    if let words = node.words, !words.isEmpty {
+                        Text(words).foregroundColor(theme.scheme.textColor)
+                    } else {
+                        Color.clear.frame(width: 40, height: 40)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(!node.enabled))
+        }
+        return AnyView(
+            Group {
+                if let words = node.words, !words.isEmpty {
+                    Text(words).foregroundColor(theme.scheme.textColor)
+                }
+            })
+    }
+
+    /// An SF Symbol for an extension icon, from the words it carries
+    /// (content descriptions, button labels).
+    private func iconName(for words: String) -> String {
+        let text = words.lowercased()
+        if text.contains("back") || text.contains("arrow left") || text.contains("up level") { return "chevron.left" }
+        if text.contains("move up") || text.contains("arrow up") { return "chevron.up" }
+        if text.contains("move down") || text.contains("arrow down") { return "chevron.down" }
+        if text.contains("forward") || text.contains("next") { return "chevron.right" }
+        if text.contains("rename") || text.contains("pencil") || text.contains("edit") { return "pencil" }
+        if text.contains("search") || text.contains("find") { return "magnifyingglass" }
+        if text.contains("reload") || text.contains("refresh") || text.contains("retry") { return "arrow.clockwise" }
+        if text.contains("close") || text.contains("cancel") || text.contains("dismiss") { return "xmark" }
+        if text.contains("reset") { return "arrow.uturn.backward" }
+        if text.contains("shown") || text.contains("visible") { return "eye" }
+        if text.contains("hidden") || text.contains("hide") { return "eye.slash" }
+        if text.contains("save") { return "checkmark" }
+        if text.contains("menu") || text.contains("more") || text.contains("dots") { return "ellipsis" }
+        if text.contains("delete") || text.contains("trash") || text.contains("remove") { return "trash" }
+        if text.contains("add") || text.contains("plus") { return "plus" }
+        if text.contains("setting") || text.contains("gear") || text.contains("config") { return "gearshape.fill" }
+        if text.contains("web") || text.contains("browser") || text.contains("globe") || text.contains("link") || text.contains("url") || text.contains("host") || text.contains("site") { return "globe" }
+        if text.contains("cookie") || text.contains("shield") || text.contains("lock") { return "shield.lefthalf.filled" }
+        if text.contains("copy") { return "doc.on.doc" }
+        if text.contains("share") || text.contains("external") || text.contains("open in") { return "arrow.up.right.square" }
+        if text.contains("home") { return "house" }
+        if text.contains("download") { return "arrow.down.circle" }
+        if text.contains("play") { return "play.fill" }
+        if text.contains("star") || text.contains("favorite") { return "star" }
+        if text.contains("info") || text.contains("about") { return "info.circle" }
+        if text.contains("help") || text.contains("support") { return "questionmark.circle" }
+        if text.contains("filter") { return "line.3.horizontal.decrease" }
+        if text.contains("user") || text.contains("account") || text.contains("profile") { return "person" }
+        if text.contains("time") || text.contains("schedule") || text.contains("clock") { return "clock" }
+        if text.contains("calendar") { return "calendar" }
+        if text.contains("check") || text.contains("done") { return "checkmark" }
+        return "square.on.square"
     }
 
     private func keyboard(for input: String?) -> UIKeyboardType {
