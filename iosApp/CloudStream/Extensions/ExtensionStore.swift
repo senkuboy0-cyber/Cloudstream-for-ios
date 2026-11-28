@@ -56,7 +56,10 @@ final class ExtensionStore: ObservableObject {
     }
 
     private init() {
-        let dir = supportDir
+        // Compute the directory inline: `supportDir` reads self, which is
+        // not available until every stored property is initialized.
+        let urls = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        let dir = urls[0].appendingPathComponent("cloudstream", isDirectory: true)
         try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         registryURL = dir.appendingPathComponent("installed-extensions.json")
         repositoriesURL = dir.appendingPathComponent("repositories.json")
