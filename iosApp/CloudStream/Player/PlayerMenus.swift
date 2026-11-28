@@ -72,15 +72,17 @@ extension PlayerView {
     /// Episodes sorted season-first then by number (1, 2, 3, …) regardless
     /// of the order the provider returned.
     private var sortedEpisodes: [(index: Int, episode: UIEpisode)] {
-        viewModel.config.episodes.enumerated().sorted { a, b in
-            if a.element.season != b.element.season {
-                return a.element.season < b.element.season
+        viewModel.config.episodes.enumerated()
+            .sorted { a, b in
+                if a.element.season != b.element.season {
+                    return a.element.season < b.element.season
+                }
+                if a.element.episode != b.element.episode {
+                    return a.element.episode < b.element.episode
+                }
+                return a.offset < b.offset
             }
-            if a.element.episode != b.element.episode {
-                return a.element.episode < b.element.episode
-            }
-            return a.offset < b.offset
-        }
+            .map { (index: $0.offset, episode: $0.element) }
     }
 
     var episodeRows: some View {
