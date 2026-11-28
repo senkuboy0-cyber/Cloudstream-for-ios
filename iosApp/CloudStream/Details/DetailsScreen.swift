@@ -230,7 +230,7 @@ struct DetailsScreen: View {
             UIEpisode(
                 data: video.data,
                 name: video.title,
-                season: meta.normalizeSeason(video.season),
+                season: MetaDetails.normalizeSeason(video.season),
                 episode: video.episode ?? (video.index + 1),
                 posterUrl: video.thumbnail,
                 index: video.index,
