@@ -670,7 +670,7 @@ final class ExtensionStore: ObservableObject {
     /// Loads a title through its extension provider.
     func loadResult(url: String, apiName: String) async throws -> ExtensionLoadResult {
         guard let provider = provider(named: apiName) else {
-            throw ExtensionStoreError.loadFailed
+            throw ExtensionStoreError.providerMissing(apiName)
         }
         return try await load(provider: provider, url: url)
     }
@@ -678,7 +678,7 @@ final class ExtensionStore: ObservableObject {
     /// Resolves playable links through the extension provider.
     func loadLinksFor(apiName: String, data: String) async throws -> ExtensionLinksResult {
         guard let provider = provider(named: apiName) else {
-            throw ExtensionStoreError.loadFailed
+            throw ExtensionStoreError.providerMissing(apiName)
         }
         return try await loadLinks(provider: provider, data: data)
     }
@@ -690,6 +690,10 @@ enum ExtensionStoreError: LocalizedError {
     case emptyFile
     case loadFailed
     case badRepository
+    /// A provider call named an apiName no loaded extension offers.
+    case providerMissing(String)
+    /// The extension resolved links but reported its own failure.
+    case linksFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -703,6 +707,12 @@ enum ExtensionStoreError: LocalizedError {
             return "The extension could not be loaded"
         case .badRepository:
             return "That URL is not a CloudStream extension repository"
+        case .providerMissing(let name):
+            return name.isEmpty
+                ? "The extension provider is not loaded"
+                : "The extension provider \"\(name)\" is not loaded"
+        case .linksFailed(let message):
+            return message
         }
     }
 }

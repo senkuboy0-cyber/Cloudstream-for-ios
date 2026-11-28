@@ -360,10 +360,16 @@ struct ExtensionSubtitle {
 struct ExtensionLinksResult {
     let links: [ExtensionLink]
     let subtitles: [ExtensionSubtitle]
+    /// False when the engine gave up within its timeout.
+    let completed: Bool
+    /// The extension's own failure message, when it errored out.
+    let error: String?
 
     init(json: [String: Any]) {
         links = (json["links"] as? [[String: Any]] ?? []).compactMap { ExtensionLink(json: $0) }
         subtitles = (json["subtitles"] as? [[String: Any]] ?? []).compactMap { ExtensionSubtitle(json: $0) }
+        completed = json["completed"] as? Bool ?? true
+        error = json["error"] as? String
     }
 }
 

@@ -104,7 +104,10 @@ final class ResultViewModel: ObservableObject {
         parentId = Int(api.parentIdFor(url: url, name: result.name))
 
         title = result.name
-        apiName = result.apiName
+        // The engine's load answer carries no apiName, so fall back to the
+        // provider this screen was opened with — the player and the library
+        // calls below both key on it.
+        apiName = result.apiName.isEmpty ? providerApiName : result.apiName
         posterUrl = result.posterUrl
         backdropUrl = result.backgroundPosterUrl ?? result.posterUrl
         plot = result.plot
@@ -156,8 +159,8 @@ final class ResultViewModel: ObservableObject {
             )
         }
 
-        watchStateInternalId = Int(api.getWatchStateInternalId(url: url, apiName: result.apiName))
-        isBookmarked = api.isBookmarked(url: url, apiName: result.apiName)
+        watchStateInternalId = Int(api.getWatchStateInternalId(url: url, apiName: apiName))
+        isBookmarked = api.isBookmarked(url: url, apiName: apiName)
         state = .loaded
     }
 
@@ -637,10 +640,12 @@ struct ResultView: View {
         }
 
         // Extension providers resolve links through the engine with a data
-        // string: the episode's data, or the movie's dataUrl.
+        // string: the episode's data, or the movie's dataUrl. When the load
+        // answer had neither (a movie mapped without dataUrl), fall back to
+        // the title's page URL — many providers accept it as their data.
         let extensionData: String?
         if viewModel.isExtensionResult {
-            extensionData = episode?.data ?? viewModel.extensionDataUrl
+            extensionData = episode?.data ?? viewModel.extensionDataUrl ?? viewModel.url
         } else {
             extensionData = nil
         }

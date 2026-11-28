@@ -152,11 +152,12 @@ final class PlayerViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                // Extension providers resolve through the CS3 engine.
-                let extensionSource = await MainActor.run { () -> (String, String)? in
-                    guard let data = self.config.extensionData,
-                          ExtensionStore.shared.hasProvider(named: apiName) else { return nil }
-                    return (data, apiName)
+                // Extension results always resolve through the CS3 engine —
+                // the shared Kotlin API knows nothing about them, so falling
+                // back to it can only end in "no links". A missing provider
+                // (uninstalled, engine restarting) surfaces as an error.
+                let extensionSource: (String, String)? = await MainActor.run {
+                    self.config.extensionData.map { ($0, apiName) }
                 }
                 if let (extensionData, extensionApiName) = extensionSource {
                     let extensionResult = try await ExtensionStore.shared.loadLinksFor(
@@ -178,6 +179,18 @@ final class PlayerViewModel: ObservableObject {
                     // the only option.
                     let playable = normalized.filter { !$0.isDash }
                     let effective = playable.isEmpty ? normalized : playable
+                    if effective.isEmpty {
+                        // The extension came back with nothing: prefer its own
+                        // explanation over a generic one.
+                        if let reason = extensionResult.error, !reason.isEmpty {
+                            throw ExtensionStoreError.linksFailed(reason)
+                        }
+                        if !extensionResult.completed {
+                            throw ExtensionStoreError.linksFailed(
+                                "The extension took too long to load sources"
+                            )
+                        }
+                    }
                     await self.applyLinks(effective, subtitles: subs)
                     return
                 }
@@ -238,7 +251,7 @@ final class PlayerViewModel: ObservableObject {
             headers["Referer"] = link.referer
         }
 
-        guard let url = URL(string: link.url) else {
+        guard let url = Self.playbackURL(link.url) else {
             phase = .failed("Invalid stream URL")
             return
         }
@@ -249,7 +262,8 @@ final class PlayerViewModel: ObservableObject {
             let saved = api.getViewPos(parentId: Int32(episode.parentId), episodeId: Int32(episode.episodeId))
             resumeMs = saved?.position ?? 0
         } else {
-            resumeMs = config.resumePositionMs
+            // Movies resume from their Continue-watching entry.
+            resumeMs = config.resumePositionMs > 0 ? config.resumePositionMs : savedMoviePositionMs()
         }
 
         seekedToResume = resumeMs > 30_000
@@ -464,8 +478,23 @@ final class PlayerViewModel: ObservableObject {
         if !link.referer.isEmpty {
             headers["Referer"] = link.referer
         }
-        guard let url = URL(string: link.url) else { return }
+        guard let url = Self.playbackURL(link.url) else { return }
         loadPlayerItem(url: url, headers: headers, referer: link.referer, resumeMs: Int64(resumeAt * 1000))
+    }
+
+    /// Stream URLs from extensions sometimes carry unescaped spaces or
+    /// unicode: fall back to percent-encoding when strict parsing fails.
+    private static func playbackURL(_ raw: String) -> URL? {
+        if let url = URL(string: raw) { return url }
+        return raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+            .flatMap { URL(string: $0) }
+    }
+
+    /// A movie's Continue-watching entry, matched by its result url.
+    private func savedMoviePositionMs() -> Int64 {
+        let cards = api.uiResumeCards()
+        guard let card = cards.first(where: { $0.url == config.resultUrl }) else { return 0 }
+        return card.positionMs
     }
 
     func toggleControls() {
