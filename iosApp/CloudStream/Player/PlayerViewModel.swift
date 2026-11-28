@@ -14,6 +14,8 @@ struct PlayerConfig: Identifiable {
     let startIndex: Int
     let resumePositionMs: Int64
     let directUrl: URL?
+    /// CS3 engine data string when the source is an extension provider.
+    let extensionData: String?
 
     init(
         resultUrl: String?,
@@ -23,7 +25,8 @@ struct PlayerConfig: Identifiable {
         episodes: [UIEpisode],
         startIndex: Int,
         resumePositionMs: Int64,
-        directUrl: URL? = nil
+        directUrl: URL? = nil,
+        extensionData: String? = nil
     ) {
         self.resultUrl = resultUrl
         self.apiName = apiName
@@ -33,6 +36,7 @@ struct PlayerConfig: Identifiable {
         self.startIndex = startIndex
         self.resumePositionMs = resumePositionMs
         self.directUrl = directUrl
+        self.extensionData = extensionData
     }
 
     var id: String {
@@ -148,6 +152,36 @@ final class PlayerViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
+                // Extension providers resolve through the CS3 engine.
+                let extensionSource = await MainActor.run { () -> (String, String)? in
+                    guard let data = self.config.extensionData,
+                          ExtensionStore.shared.hasProvider(named: apiName) else { return nil }
+                    return (data, apiName)
+                }
+                if let (extensionData, extensionApiName) = extensionSource {
+                    let extensionResult = try await ExtensionStore.shared.loadLinksFor(
+                        apiName: extensionApiName, data: extensionData
+                    )
+                    let normalized = extensionResult.links.map { link in
+                        UILink(
+                            url: link.url,
+                            name: link.name.isEmpty ? link.source : link.name,
+                            referer: link.referer,
+                            quality: link.quality,
+                            isM3u8: link.isM3u8,
+                            isDash: link.isDash,
+                            headers: link.headers
+                        )
+                    }
+                    let subs = extensionResult.subtitles.map { UISubtitle(lang: $0.lang, url: $0.url) }
+                    // AVPlayer cannot play DASH — filter it out unless it is
+                    // the only option.
+                    let playable = normalized.filter { !$0.isDash }
+                    let effective = playable.isEmpty ? normalized : playable
+                    await self.applyLinks(effective, subtitles: subs)
+                    return
+                }
+
                 let result = try await KotlinAsync.call {
                     self.api.loadMedia(
                         url: resultUrl,
@@ -167,29 +201,32 @@ final class PlayerViewModel: ObservableObject {
                     normalized = playable
                 }
 
-                await MainActor.run {
-                    self.subtitles = subs
-                    if normalized.isEmpty {
-                        self.phase = .failed("No playable links found for this source")
-                        return
-                    }
-                    self.links = normalized
-                    // Prefer HLS (adaptive) then direct video, highest quality first.
-                    let preferred = normalized.first { $0.isM3u8 }
-                        ?? normalized.first { !$0.isDash && !$0.isM3u8 }
-                        ?? normalized.first
-                    if let preferred, let index = normalized.firstIndex(of: preferred) {
-                        self.currentLinkIndex = index
-                    }
-                    self.phase = .ready
-                    self.startPlayback()
-                }
+                await self.applyLinks(normalized, subtitles: subs)
             } catch {
                 await MainActor.run {
                     self.phase = .failed(error.localizedDescription)
                 }
             }
         }
+    }
+
+    @MainActor
+    private func applyLinks(_ normalized: [UILink], subtitles subs: [UISubtitle]) {
+        subtitles = subs
+        if normalized.isEmpty {
+            phase = .failed("No playable links found for this source")
+            return
+        }
+        links = normalized
+        // Prefer HLS (adaptive) then direct video, highest quality first.
+        let preferred = normalized.first { $0.isM3u8 }
+            ?? normalized.first { !$0.isDash && !$0.isM3u8 }
+            ?? normalized.first
+        if let preferred, let index = normalized.firstIndex(of: preferred) {
+            currentLinkIndex = index
+        }
+        phase = .ready
+        startPlayback()
     }
 
     func startPlayback() {

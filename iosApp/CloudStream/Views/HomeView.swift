@@ -3,6 +3,7 @@ import Shared
 
 /// Port of HomeFragment + HomeViewModel: continue watching row, bookmarks row
 /// and one row per provider main page, all matching the Android home layout.
+@MainActor
 final class HomeViewModel: ObservableObject {
     enum LoadState {
         case loading
@@ -68,8 +69,14 @@ final class HomeViewModel: ObservableObject {
                     )
                 }.filter { !$0.cards.isEmpty }
 
+                // Extension providers add their own home rows after the
+                // built-in ones, keeping the same layout.
+                let extensionRows = await ExtensionStore.shared.homeRows()
+                let knownIds = Set(mapped.map(\.id))
+                let merged = mapped + extensionRows.filter { !knownIds.contains($0.id) }
+
                 await MainActor.run {
-                    self.rows = mapped
+                    self.rows = merged
                     self.resumeCards = api.uiResumeCards()
                     self.bookmarks = api.uiBookmarkCards()
                     self.state = .loaded

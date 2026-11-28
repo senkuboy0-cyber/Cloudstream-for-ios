@@ -4,6 +4,7 @@ import Shared
 /// Port of ResultFragmentPhone + ResultViewModel2 (subset): header, plot,
 /// tags, cast, actions, episode list with seasons, recommendations and the
 /// watch state buttons.
+@MainActor
 final class ResultViewModel: ObservableObject {
     enum State {
         case loading
@@ -27,6 +28,10 @@ final class ResultViewModel: ObservableObject {
     @Published var recommendations: [HomeViewModel.UICard] = []
     @Published var watchStateInternalId: Int = 5
     @Published var isBookmarked = false
+    /// True when this title comes from an extension provider (the CS3 engine).
+    @Published private(set) var isExtensionResult = false
+    /// The data string the engine needs to resolve links (movie dataUrl).
+    @Published private(set) var extensionDataUrl: String?
 
     let url: String
     let providerApiName: String
@@ -44,6 +49,14 @@ final class ResultViewModel: ObservableObject {
         state = .loading
         Task { [weak self] in
             guard let self else { return }
+
+            // Extension providers answer through the CS3 engine, not the
+            // shared Kotlin API.
+            if ExtensionStore.shared.hasProvider(named: self.providerApiName) {
+                await self.loadFromExtension()
+                return
+            }
+
             do {
                 let api = Kotlin.shared.api
                 let result = try await KotlinAsync.call {
@@ -67,6 +80,85 @@ final class ResultViewModel: ObservableObject {
                 }
             }
         }
+    }
+
+    // MARK: Extension result (CS3 engine)
+
+    private func loadFromExtension() async {
+        do {
+            let result = try await ExtensionStore.shared.loadResult(url: url, apiName: providerApiName)
+            await MainActor.run {
+                self.apply(extensionResult: result)
+            }
+        } catch {
+            await MainActor.run {
+                state = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    @MainActor
+    private func apply(extensionResult result: ExtensionLoadResult) {
+        let api = Kotlin.shared.api
+        isExtensionResult = true
+        parentId = Int(api.parentIdFor(url: url, name: result.name))
+
+        title = result.name
+        apiName = result.apiName
+        posterUrl = result.posterUrl
+        backdropUrl = result.backgroundPosterUrl ?? result.posterUrl
+        plot = result.plot
+        metaLine = result.metaLine
+        tags = result.tags
+        actors = []
+        extensionDataUrl = result.dataUrl
+
+        isSeries = result.isSeries
+
+        if isSeries {
+            episodes = result.episodes.enumerated().map { index, episode in
+                let season = episode.season ?? 1
+                let number = episode.episode ?? (index + 1)
+                let episodeId = number
+                return UIEpisode(
+                    data: episode.data,
+                    name: episode.name ?? "Episode \(number)",
+                    season: season,
+                    episode: number,
+                    posterUrl: episode.posterUrl,
+                    index: index,
+                    watched: api.getEpisodeWatchState(parentId: Int32(parentId), episodeId: Int32(episodeId)) == 1,
+                    progressPercent: 0,
+                    episodeId: episodeId,
+                    parentId: parentId
+                )
+            }
+            let uniqueSeasons = Array(Set(episodes.map(\.season))).sorted()
+            seasons = uniqueSeasons.isEmpty ? [1] : uniqueSeasons
+            let savedSeason = Int(api.getResultSeason(parentId: Int32(parentId)))
+            selectedSeason = seasons.contains(savedSeason) ? savedSeason : (seasons.first ?? 1)
+        } else {
+            episodes = []
+            seasons = []
+            selectedSeason = 1
+        }
+
+        recommendations = result.recommendations.map { rec in
+            HomeViewModel.UICard(
+                id: "\(rec.apiName)-\(rec.url)",
+                name: rec.name,
+                url: rec.url,
+                apiName: rec.apiName,
+                posterUrl: rec.posterUrl,
+                typeInternalId: rec.typeInternalId,
+                qualityLabel: rec.qualityLabel,
+                scoreLabel: rec.scoreLabel
+            )
+        }
+
+        watchStateInternalId = Int(api.getWatchStateInternalId(url: url, apiName: result.apiName))
+        isBookmarked = api.isBookmarked(url: url, apiName: result.apiName)
+        state = .loaded
     }
 
     @MainActor
@@ -544,6 +636,15 @@ struct ResultView: View {
             startPosition = 0
         }
 
+        // Extension providers resolve links through the engine with a data
+        // string: the episode's data, or the movie's dataUrl.
+        let extensionData: String?
+        if viewModel.isExtensionResult {
+            extensionData = episode?.data ?? viewModel.extensionDataUrl
+        } else {
+            extensionData = nil
+        }
+
         playerConfig = PlayerConfig(
             resultUrl: viewModel.url,
             apiName: viewModel.apiName,
@@ -554,7 +655,8 @@ struct ResultView: View {
                 viewModel.episodes.firstIndex(where: { $0.id == current.id }) ?? 0
             } ?? 0,
             resumePositionMs: startPosition,
-            directUrl: nil
+            directUrl: nil,
+            extensionData: extensionData
         )
     }
 }

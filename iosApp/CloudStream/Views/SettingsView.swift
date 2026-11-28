@@ -42,7 +42,7 @@ struct SettingsView: View {
                         ProvidersSettingsView()
                     }
                     NavigationLink("Extensions") {
-                        ExtensionsInfoView()
+                        ExtensionsView()
                     }
                 }
 
@@ -366,42 +366,6 @@ struct ProvidersSettingsView: View {
             let names = (api.providerNames() as? [String]) ?? []
             providers = names.map { ($0, api.isProviderEnabled(providerName: $0)) }
         }
-    }
-}
-
-/// Port of the Extensions screen: explains how providers work on iOS.
-struct ExtensionsInfoView: View {
-    @EnvironmentObject var theme: ThemeManager
-
-    var body: some View {
-        List {
-            Section("Installed providers") {
-                ForEach(((Kotlin.shared.api.providerNames() as? [String]) ?? []), id: \.self) { name in
-                    HStack {
-                        Image(systemName: "puzzlepiece.extension.fill")
-                            .foregroundColor(theme.scheme.accent)
-                        Text(name).foregroundColor(theme.scheme.textColor)
-                        Spacer()
-                        Text("Built-in")
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.scheme.grayTextColor)
-                    }
-                }
-            }
-
-            Section("About extensions on iOS") {
-                Text("CloudStream extensions (.cs3 files) are Android DEX libraries and cannot be loaded at runtime on iOS — Apple does not allow dynamic code loading.")
-                    .font(.system(size: 13))
-                    .foregroundColor(theme.scheme.grayTextColor)
-                Text("Instead, providers are written with the exact same MainAPI interface and compiled into the app. Port a provider by adding a Kotlin file implementing MainAPI to the shared module and registering it in registerBuiltinProviders(). See docs/EXTENSIONS.md.")
-                    .font(.system(size: 13))
-                    .foregroundColor(theme.scheme.grayTextColor)
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(theme.scheme.blackBackground)
-        .navigationTitle("Extensions")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

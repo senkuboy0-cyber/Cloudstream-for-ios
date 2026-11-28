@@ -78,3 +78,27 @@ framework export.
 into the app bundle. CI builds the framework first with
 `./gradlew :shared:linkReleaseFrameworkIosArm64`, then generates and archives
 the Xcode project.
+
+## Extension engine
+
+CloudStream `.cs3` extensions run on iOS in an **embedded OpenJDK Zero VM**
+(`iosApp/Frameworks/OpenJDKRuntime.xcframework`):
+
+- `iosApp/CloudStream/Bridge/Cs3Host/Cs3JvmHost.m` — JNI glue: creates the VM
+  on 8 MB worker threads, registers the `emit`/`reply` natives and submits
+  JSON requests to `dev.akash.cs3engine.jvm.EmbeddedEntry`.
+- `iosApp/CloudStream/Extensions/Cs3Engine.swift` — the protocol client: id
+  matching, error mapping and typed calls (`loadPlugin`, `search`, `load`,
+  `loadLinks`, `webReply`, ...). Answers may arrive out of order.
+- `iosApp/CloudStream/Extensions/ExtensionStore.swift` — plugin registry,
+  repository parsing (`repo.json`), install/uninstall, and the gateway the
+  view models use; extension results are normalized into the same UI models
+  the built-in provider feeds (`HomeViewModel.UICard`, `UIEpisode`,
+  `UILink`).
+- `iosApp/CloudStream/Extensions/ExtensionWebHandler.swift` — WKWebView
+  answers to the engine's `webRequest` events (`solve`, `fetch`, `resolve`).
+- `iosApp/CloudStream/Resources/engine/` — the engine jars bundled as a
+  folder reference; the JVM class path at start-up.
+
+The engine conversion and protocol are ported from SkyStream's
+`cs3_engine`; see [EXTENSIONS.md](EXTENSIONS.md) for the full flow.

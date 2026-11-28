@@ -4,6 +4,7 @@ import Shared
 /// Port of SearchFragment + SearchViewModel: search bar, provider search with
 /// debounce, results grid and search history stored through the shared
 /// DataStore.
+@MainActor
 final class SearchViewModel: ObservableObject {
     @Published var query: String = ""
     @Published var results: [HomeViewModel.UICard] = []
@@ -33,7 +34,7 @@ final class SearchViewModel: ObservableObject {
                 let api = Kotlin.shared.api
                 let result = try await KotlinAsync.call { api.searchAll(query: trimmed, completionHandler: $0) }
                 let items = (result.items as? [SearchResponse]) ?? []
-                let cards = items.map { card in
+                var cards = items.map { card in
                     HomeViewModel.UICard(
                         id: "\(card.apiName)-\(card.url)",
                         name: card.name,
@@ -45,6 +46,12 @@ final class SearchViewModel: ObservableObject {
                         scoreLabel: card.scoreLabel
                     )
                 }
+
+                // Extension providers answer in parallel with the built-in one.
+                let extensionCards = await ExtensionStore.shared.searchAll(query: trimmed)
+                let existing = Set(cards.map(\.id))
+                cards += extensionCards.filter { !existing.contains($0.id) }
+
                 await MainActor.run {
                     self.results = cards
                     self.isSearching = false

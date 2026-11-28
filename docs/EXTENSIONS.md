@@ -1,98 +1,81 @@
-# Providers & Extensions on iOS
+# Extensions on iOS
 
-## Why `.cs3` extensions cannot run on iOS
+CloudStream extensions (`.cs3` files) are Android DEX libraries. They **do
+run** on iOS in this app — inside an embedded JVM.
 
-CloudStream extensions (`.cs3` files) are Android DEX libraries loaded at
-runtime through `dal.system.PathClassLoader`. iOS does not allow loading or
-JIT-compiling arbitrary code at runtime (App Store policy and code-signing
-enforcement), so DEX-based extension loading is **impossible** on iOS.
+## How it works
 
-This port keeps the extension *API* intact and changes only the *loading
-mechanism*: providers are compiled into the app binary with the exact same
-`MainAPI` interface. Any CloudStream extension written in Kotlin can be ported
-by adding its source to the `shared` module — no logic changes required.
+The app embeds **OpenJDK Zero** (an interpreter-only JVM, no JIT) as
+`OpenJDKRuntime.xcframework`. When an extension is used:
 
-## The provider API
+1. The `.cs3` file (a DEX archive) is converted to JVM class files by the
+   engine (dex2jar, in-process, cached per plugin in the app's Application
+   Support directory).
+2. The extension runs against CloudStream's library (`library-jvm-1.0.1.jar`,
+   patched for iOS) plus stand-ins for the Android classes extensions call
+   (`android-stubs.jar`, `app-shims.jar`).
+3. The app talks to the engine over a JSON protocol
+   (`hello`, `loadPlugin`, `providers`, `mainPage`, `search`, `load`,
+   `loadLinks`, `setRepositories`, `webReply`, …). Requests are answered
+   asynchronously and may complete out of order; answers are matched by id.
 
-Everything lives in `shared/src/commonMain/kotlin/com/lagradost/cloudstream3/`:
+The engine and this integration are ported from
+[SkyStream](https://github.com/akashdh11/skystream)'s `cs3_engine` package,
+whose iOS approach (embedded OpenJDK Zero VM + DEX-to-JVM conversion) this app
+adopts. JNI glue lives in `iosApp/CloudStream/Bridge/Cs3Host/Cs3JvmHost.m`;
+the Swift protocol client is `iosApp/CloudStream/Extensions/Cs3Engine.swift`.
 
-```kotlin
-abstract class MainAPI {
-    open var name = "NONE"
-    open var mainUrl = "NONE"
-    open var lang = "en"
-    open val hasMainPage = false
-    open val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, ...)
-    open val mainPage = listOf(MainPageData("", "", false))
-
-    open suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse?
-    open suspend fun search(query: String, page: Int): SearchResponseList?
-    open suspend fun quickSearch(query: String): List<SearchResponse>?
-    open suspend fun load(url: String): LoadResponse?
-    open suspend fun loadLinks(
-        data: String,
-        isCasting: Boolean = false,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit,
-    ): Boolean
-}
+```
+SwiftUI app ──▶ Cs3Engine (Swift, JSON protocol)
+                   │ JNI (Cs3JvmHost.m)
+                   ▼
+        Embedded OpenJDK Zero VM
+                   │ class path = <bundle>/engine/*.jar
+                   ▼
+        Extension DEX ──▶ JVM classes ──▶ providers
 ```
 
-The helper builders match the Android extension API exactly:
-`newExtractorLink`, `newEpisode`, `newMovieLoadResponse`,
-`newTvSeriesLoadResponse`, `newHomePageResponse`, `SearchResponse.addPoster`,
-`SearchResponse.addQuality`, `MainAPI.fixUrl` and so on.
+## What the app does with extensions
 
-## Porting an extension in 4 steps
+- **Installing**: Settings → Extensions → + lets you add a CloudStream
+  repository (a `repo.json` URL) or install a single `.cs3` URL directly.
+  Plugins an extension adds on load (`repositoryAdded`) are kept as well.
+- **Home / Search**: every provider of every loaded extension answers through
+  the engine, and its results are merged into the same rows and grids as the
+  built-in provider.
+- **Result screen**: titles from an extension provider load through
+  `load`; episodes and the movie data string come from the extension.
+- **Playback**: `loadLinks` returns links and subtitles, played by AVPlayer
+  (HLS `M3U8` and progressive `FILE`; DASH is filtered like elsewhere).
+- **Bot checks**: when an extension's request meets a Cloudflare-style check,
+  the engine asks the app (`webRequest`, op `solve`) and the app answers from
+  a hidden **WKWebView** — cookies and user agent are handed back so the
+  extension's own requests carry the clearance. The same WKWebView flow
+  answers `fetch` (request sent from a page on the site) and `resolve`
+  (CloudStream's WebViewResolver: requests the page makes are reported with
+  `webCaptured`, the extension's script runs with `webScript`).
 
-1. **Copy the provider source** from the Android extension repo into
-   `shared/src/commonMain/kotlin/com/lagradost/cloudstream3/providers/`.
-   Most files compile as-is: the model signatures, builder functions and
-   HTTP layer (`app.get/post`, `Requests`) all exist here. Replace
-   `org.jsoup` HTML parsing with `com.fleeksoft.ksoup` (the KMP jsoup port —
-   same selectors) and Jackson parsing with `parseJson<T>()` /
-   `toJson()` from `utils/JsonUtils.kt`.
+## Engine data directories
 
-2. **Register the provider** in `registerBuiltinProviders()`
-   (`Api.kt`):
+| Path (Application Support) | What |
+|---|---|
+| `cloudstream-engine/` | the JVM's working directory (`user.home`), converted plugin code and plugin settings |
+| `cloudstream/plugins/` | downloaded `.cs3` files |
+| `cloudstream/installed-extensions.json` | the installed plugin registry |
+| `cloudstream/repositories.json` | the repository list |
 
-   ```kotlin
-   fun registerBuiltinProviders() {
-       APIHolder.addProvider(TestProvider())
-       APIHolder.addProvider(MySiteProvider())   // your provider
-       APIHolder.initAll()
-   }
-   ```
+## Limitations
 
-3. **WebView-dependent code** — if the provider uses `WebViewResolver` for
-   Cloudflare, it works unchanged: the iOS `WebViewResolver` drives a headless
-   WKWebView through the `WebViewResolverHandler` protocol implemented in
-   `iosApp/CloudStream/Bridge/WebViewResolverBridge.swift`.
+- Extension screens (a plugin's own settings dialog) are not drawn yet; the
+  app closes pop-up windows automatically so calls complete. A full renderer
+  for the engine's `ui` event trees is planned.
+- The JVM is capped at 512 MB heap (`-Xmx512m`) with the serial collector —
+  the same settings SkyStream ships on iOS.
 
-4. **Build** — the provider appears automatically on the home page (if
-   `hasMainPage`), in search, and in Settings → Providers where users can
-   enable/disable it.
+## Porting a provider into the app instead
 
-## Reference implementation
-
-`providers/TestProvider.kt` is a complete, working provider: main page rows,
-search (plain + quick), movies and a two-season series, multiple quality
-links (MP4 + HLS), and an embedded WebVTT subtitle delivered as a `data:` URI.
-Use it as the template for new providers.
-
-## Distribution notes
-
-- Providers compiled this way ship inside the IPA — there is no store to
-  install from at runtime.
-- Keep providers in separate Kotlin files per site so they stay easy to
-  review.
-- `APIRepository` (loading + 20-item cache), `APIHolder` (registry) and the
-  Home/Search aggregation behave exactly like the Android app.
-
-## Future options
-
-- **KMP extension framework**: a companion XCFramework per extension is
-  theoretically possible but cannot be downloaded at runtime (code-signing),
-  so it would still require app updates.
-- **JavaScript providers**: a JS engine (e.g. JavaScriptCore) could host a
-  future JS provider format — not part of the current API.
+The shared Kotlin module still carries the full `MainAPI` API
+(`shared/src/commonMain/kotlin/com/lagradost/cloudstream3/`): a provider
+compiled into the app behaves exactly like on Android and needs no engine.
+Both paths coexist — built-in providers and extension providers answer
+side by side.

@@ -16,6 +16,8 @@ settings:
     CODE_SIGNING_ALLOWED: "NO"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     USER_SCRIPT_SANDBOXING: "NO"
+    # Bridges the Objective-C JVM host (Cs3JvmHost) into Swift.
+    SWIFT_OBJC_BRIDGING_HEADER: "CloudStream/Bridge/Cs3Host/CloudStream-Bridging-Header.h"
 
 targets:
   CloudStream:
@@ -23,10 +25,22 @@ targets:
     platform: iOS
     sources:
       - path: CloudStream
+        # The engine jars are added below as one folder reference; keep the
+        # source tree from pulling them in file by file.
+        excludes:
+          - "Resources/engine"
+      # The CS3 engine jars ship as one folder, copied verbatim into the app
+      # bundle (<bundle>/engine/*.jar) — the JVM's class path at startup.
+      - path: CloudStream/Resources/engine
+        type: folder
     dependencies:
       # Kotlin Multiplatform framework, prebuilt by the CI workflow:
       #   ./gradlew :shared:linkReleaseFrameworkIosArm64
       - framework: ../shared/build/bin/iosArm64/releaseFramework/Shared.framework
+        embed: true
+      # Embedded OpenJDK Zero VM (no JIT) that runs CloudStream .cs3
+      # extensions in-process. Built by SkyStream's tool/ios scripts.
+      - framework: Frameworks/OpenJDKRuntime.xcframework
         embed: true
     info:
       path: CloudStream/Info.plist
@@ -58,8 +72,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.lagradost.cloudstream.ios
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: "NO"
-        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework"
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework $(SRCROOT)/Frameworks"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        # The embedded VM ships arm64 slices only (device and Apple Silicon
+        # simulator), matching SkyStream's build.
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: "i386 x86_64"
+        EXCLUDED_ARCHS[sdk=iphoneos*]: "armv7 armv7s arm64_32"
 
 schemes:
   CloudStream:

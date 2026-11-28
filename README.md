@@ -14,6 +14,7 @@ CloudStream is a media browser: it discovers content through pluggable *provider
 - **AVPlayer (AVFoundation) player engine** — the iOS replacement for ExoPlayer: HLS and MP4 playback, resume positions, playback speed, source/mirror switching, external subtitles (SRT / VTT / data-URIs), skip-intro, auto-play next episode and Picture-in-Picture.
 - **WKWebView integration** — Cloudflare and DDoS-Guard challenges are solved automatically with a headless WKWebView (the equivalent of the Android `WebViewResolver` + `CookieManager` flow), cookies are shared into `NSHTTPCookieStorage` so all subsequent requests carry them. A visible in-app browser screen is included as well.
 - **Built-in provider system** — the `TestProvider` demo provider ships compiled into the app so home, search, result and playback work out of the box (public-domain sample streams).
+- **Real CloudStream extensions (.cs3) run on iOS** — an embedded OpenJDK Zero VM (interpreter-only, no JIT) converts extension DEX code to JVM classes in-process and runs it, the same approach SkyStream proven on iOS. Install extensions from any CloudStream repository (`repo.json`) or a direct `.cs3` URL in Settings → Extensions; their providers join home, search, result and playback, and Cloudflare-style bot checks are cleared through a hidden WKWebView. See [docs/EXTENSIONS.md](docs/EXTENSIONS.md).
 - **Library data** — bookmarks, subscriptions, favorites, continue-watching and per-episode watch states, persisted in `NSUserDefaults` through the same JSON/DataStore key scheme as the Android app.
 - **Automatic IPA releases** — every push to `main` builds a release IPA on the latest Xcode via GitHub Actions and publishes it to [Releases](https://github.com/senkuboy0-cyber/Cloudstream-for-ios/releases).
 
@@ -57,7 +58,9 @@ Or simply let CI do it — the [Build IPA workflow](.github/workflows/build-ipa.
 │                            # WKWebView resolver bridge
 ├── iosApp/
 │   ├── project.yml          # XcodeGen project definition
-│   └── CloudStream/         # SwiftUI app (Views, Player, Bridge)
+│   ├── Frameworks/          # OpenJDKRuntime.xcframework (embedded JVM)
+│   └── CloudStream/         # SwiftUI app (Views, Player, Bridge, Extensions,
+│   │                        # Resources/engine — the CS3 engine jars)
 ├── docs/                    # BUILDING, ARCHITECTURE, EXTENSIONS
 └── .github/workflows/       # IPA build + release pipeline
 ```
@@ -70,9 +73,9 @@ Or simply let CI do it — the [Build IPA workflow](.github/workflows/build-ipa.
 
 ## Status & roadmap
 
-Implemented: home, search, result pages, AVPlayer playback, library/bookmarks, continue watching, settings with full theme system, Cloudflare bypass via WKWebView, downloads to the Files app, update checker.
+Implemented: home, search, result pages, AVPlayer playback, library/bookmarks, continue watching, settings with full theme system, Cloudflare bypass via WKWebView, downloads to the Files app, update checker, CloudStream .cs3 extension loading through the embedded JVM engine.
 
-Planned: AniList / MAL sync, OpenSubtitles integration, chromecast-equivalent streaming, torrent sources (not possible on iOS).
+Planned: full rendering of extension settings screens (extension `ui` trees), AniList / MAL sync, OpenSubtitles integration, chromecast-equivalent streaming, torrent sources (not possible on iOS).
 
 ## Disclaimer
 
