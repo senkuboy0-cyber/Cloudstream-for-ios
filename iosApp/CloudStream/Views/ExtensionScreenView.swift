@@ -62,129 +62,144 @@ struct ExtensionScreenView: View {
     // MARK: Tree renderer
 
     /// One node as a native control. Containers recurse; leaves map by kind,
-    /// exactly the set the engine's `UiTree` writes.
-    @ViewBuilder
-    private func render(_ node: ExtensionUiNode) -> some View {
+    /// exactly the set the engine's `UiTree` writes. Returns AnyView: the
+    /// recursion would otherwise make the opaque type refer to itself.
+    private func render(_ node: ExtensionUiNode) -> AnyView {
         let disabled = !node.enabled
         switch node.kind {
         case "column":
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(node.children) { render($0) }
-            }
+            return AnyView(
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(node.children) { render($0) }
+                })
         case "row":
-            HStack(alignment: .center, spacing: 10) {
-                ForEach(node.children) { child in
-                    if child.weight != nil {
-                        render(child).frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        render(child)
+            return AnyView(
+                HStack(alignment: .center, spacing: 10) {
+                    ForEach(node.children) { child in
+                        if child.weight != nil {
+                            render(child).frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            render(child)
+                        }
                     }
-                }
-            }
+                })
         case "list":
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(node.children) { render($0) }
-            }
+            return AnyView(
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(node.children) { render($0) }
+                })
         case "text":
-            textNode(node)
+            return AnyView(textNode(node))
         case "button":
-            Button {
-                send(node: node, action: "click")
-            } label: {
-                Text(node.words ?? "Button")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(theme.scheme.accent.opacity(0.16))
-                    .foregroundColor(theme.scheme.accent)
-                    .cornerRadius(12)
-            }
-            .disabled(disabled)
+            return AnyView(
+                Button {
+                    send(node: node, action: "click")
+                } label: {
+                    Text(node.words ?? "Button")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(theme.scheme.accent.opacity(0.16))
+                        .foregroundColor(theme.scheme.accent)
+                        .cornerRadius(12)
+                }
+                .disabled(disabled))
         case "field":
-            fieldNode(node)
+            return AnyView(fieldNode(node))
         case "switch":
-            Toggle(isOn: Binding(
-                get: { node.checked ?? false },
-                set: { newValue in send(node: node, action: "check", value: newValue) }
-            )) {
-                if let words = node.words {
-                    Text(words).foregroundColor(theme.scheme.textColor)
-                }
-            }
-            .disabled(disabled)
-        case "checkbox":
-            toggleNode(node, onIcon: "checkmark.square.fill", offIcon: "square")
-        case "radio":
-            toggleNode(node, onIcon: "record.circle.fill", offIcon: "circle")
-        case "dropdown":
-            Menu {
-                ForEach(Array(node.options.enumerated()), id: \.offset) { index, option in
-                    Button(option) {
-                        send(node: node, action: "select", value: index)
-                    }
-                }
-            } label: {
-                HStack {
-                    Text(node.options.indices.contains(node.selected ?? -1)
-                         ? node.options[node.selected ?? 0]
-                         : (node.words ?? "Choose"))
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11))
-                }
-                .foregroundColor(theme.scheme.textColor)
-            }
-            .disabled(disabled)
-        case "slider":
-            Slider(
-                value: Binding(
-                    get: { Double(node.value ?? 0) },
-                    set: { newValue in send(node: node, action: "slide", value: Int(newValue.rounded())) }
-                ),
-                in: 0...Double(max(node.max ?? 100, 1))
-            )
-            .disabled(disabled)
-        case "progress":
-            if node.max != nil, node.max != 0, node.value != nil {
-                ProgressView(value: Double(node.value ?? 0), total: Double(node.max ?? 1))
-            } else {
-                ProgressView()
-            }
-        case "iconButton":
-            Button {
-                send(node: node, action: "click")
-            } label: {
-                Image(systemName: iconName(for: node))
-                    .foregroundColor(theme.scheme.textColor)
-                    .padding(8)
-            }
-            .disabled(disabled)
-        case "image":
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(theme.scheme.grayTextColor.opacity(0.15))
-                if let words = node.words {
-                    Text(words)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.scheme.grayTextColor)
-                        .multilineTextAlignment(.center)
-                        .padding(4)
-                }
-            }
-            .frame(width: 56, height: 56)
-        case "page":
-            pageNode(node)
-        default:
-            // A bare view: keep nothing for it, like the engine's own read.
-            if node.tappable {
-                Button { send(node: node, action: "click") } label: {
+            return AnyView(
+                Toggle(isOn: Binding(
+                    get: { node.checked ?? false },
+                    set: { newValue in send(node: node, action: "check", value: newValue) }
+                )) {
                     if let words = node.words {
                         Text(words).foregroundColor(theme.scheme.textColor)
                     }
                 }
-                .disabled(disabled)
-            } else if let words = node.words {
-                Text(words).foregroundColor(theme.scheme.textColor)
-            }
+                .disabled(disabled))
+        case "checkbox":
+            return AnyView(toggleNode(node, onIcon: "checkmark.square.fill", offIcon: "square"))
+        case "radio":
+            return AnyView(toggleNode(node, onIcon: "record.circle.fill", offIcon: "circle"))
+        case "dropdown":
+            return AnyView(
+                Menu {
+                    ForEach(Array(node.options.enumerated()), id: \.offset) { index, option in
+                        Button(option) {
+                            send(node: node, action: "select", value: index)
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text(node.options.indices.contains(node.selected ?? -1)
+                             ? node.options[node.selected ?? 0]
+                             : (node.words ?? "Choose"))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 11))
+                    }
+                    .foregroundColor(theme.scheme.textColor)
+                }
+                .disabled(disabled))
+        case "slider":
+            return AnyView(
+                Slider(
+                    value: Binding(
+                        get: { Double(node.value ?? 0) },
+                        set: { newValue in send(node: node, action: "slide", value: Int(newValue.rounded())) }
+                    ),
+                    in: 0...Double(max(node.max ?? 100, 1))
+                )
+                .disabled(disabled))
+        case "progress":
+            return AnyView(
+                Group {
+                    if node.max != nil, node.max != 0, node.value != nil {
+                        ProgressView(value: Double(node.value ?? 0), total: Double(node.max ?? 1))
+                    } else {
+                        ProgressView()
+                    }
+                })
+        case "iconButton":
+            return AnyView(
+                Button {
+                    send(node: node, action: "click")
+                } label: {
+                    Image(systemName: iconName(for: node))
+                        .foregroundColor(theme.scheme.textColor)
+                        .padding(8)
+                }
+                .disabled(disabled))
+        case "image":
+            return AnyView(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(theme.scheme.grayTextColor.opacity(0.15))
+                    if let words = node.words {
+                        Text(words)
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.scheme.grayTextColor)
+                            .multilineTextAlignment(.center)
+                            .padding(4)
+                    }
+                }
+                .frame(width: 56, height: 56))
+        case "page":
+            return AnyView(pageNode(node))
+        default:
+            // A bare view: keep nothing for it, like the engine's own read.
+            return AnyView(
+                Group {
+                    if node.tappable {
+                        Button { send(node: node, action: "click") } label: {
+                            if let words = node.words {
+                                Text(words).foregroundColor(theme.scheme.textColor)
+                            }
+                        }
+                        .disabled(disabled)
+                    } else if let words = node.words {
+                        Text(words).foregroundColor(theme.scheme.textColor)
+                    }
+                })
         }
     }
 

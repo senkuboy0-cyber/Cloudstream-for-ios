@@ -336,14 +336,14 @@ extension ExtensionPageCoordinator: WKScriptMessageHandler, WKUIDelegate {
     // hears them through the engine first; `show` leaves the dialog to us.
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        askDialog(webView: webView, kind: "alert", message: message, defaultText: nil) { _ in
+        askDialog(webView: webView, kind: "alert", message: message, defaultText: nil) { _, _ in
             completionHandler()
         }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        askDialog(webView: webView, kind: "confirm", message: message, defaultText: nil) { accept in
+        askDialog(webView: webView, kind: "confirm", message: message, defaultText: nil) { accept, _ in
             completionHandler(accept)
         }
     }
