@@ -52,7 +52,9 @@ final class PlayerTracksModel: ObservableObject {
             // Audio tracks (multiple AAC/AC3 languages inside one stream).
             if let group = try? await asset.loadMediaSelectionGroup(for: .audible) {
                 let options = group.options
-                let current = item.currentMediaSelection?.mediaSelectionOption(in: group)
+                // Deprecated since iOS 15 but still the reliable way to read
+                // which option is playing right now.
+                let current = item.selectedMediaOption(in: group)
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     self.audibleGroup = options.count > 1 ? group : nil
