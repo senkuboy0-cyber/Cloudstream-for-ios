@@ -211,7 +211,8 @@ final class PlayerViewModel: ObservableObject {
     /// player leaves on its own when no video url arrives).
     func scheduleAutoExit() {
         guard links.isEmpty else { return }
-        Task { [weak self] in
+        // The dismissal ends in UIKit — hop to the main actor before calling it.
+        Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             guard let self, self.links.isEmpty, self.phase.isFailed else { return }
             self.onAutoExit?()

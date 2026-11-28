@@ -50,13 +50,15 @@ final class PlayerTracksModel: ObservableObject {
 
         Task { [weak self] in
             // Audio tracks (multiple AAC/AC3 languages inside one stream).
+            // Only the async AVAsset loads run off-main; every AVPlayerItem
+            // access happens on the main actor below.
             if let group = try? await asset.loadMediaSelectionGroup(for: .audible) {
                 let options = group.options
-                // Deprecated since iOS 15 but still the reliable way to read
-                // which option is playing right now.
-                let current = item.selectedMediaOption(in: group)
                 await MainActor.run { [weak self] in
                     guard let self else { return }
+                    // Deprecated since iOS 15 but still the reliable way to
+                    // read which option is playing right now.
+                    let current = item.selectedMediaOption(in: group)
                     self.audibleGroup = options.count > 1 ? group : nil
                     self.audios = options.map { option in
                         TrackAudio(id: self.audioId(for: option), label: option.displayName, option: option)

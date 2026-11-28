@@ -14,12 +14,14 @@ final class OrientationManager {
     private var retryTask: Task<Void, Never>?
 
     func setLandscape(_ landscape: Bool) {
+        // Called from the player's onAppear/onDisappear (main thread); every
+        // UIKit call below must stay on the main thread.
         mask = landscape ? .landscape : .all
         requestGeometry(landscape: landscape)
         // The scene is not always active the moment onAppear runs; one
         // delayed retry makes the first rotation land reliably.
         retryTask?.cancel()
-        retryTask = Task { [weak self] in
+        retryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
             self?.requestGeometry(landscape: landscape)
