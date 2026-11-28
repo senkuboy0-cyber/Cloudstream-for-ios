@@ -28,18 +28,30 @@ struct PlayerLayerView: UIViewRepresentable {
     }
 }
 
+/// Which picker sheet is open above the player.
+enum PlayerMenuKind {
+    case sources
+    case speed
+    case subtitles
+    case episodes
+}
+
 /// Full screen player — port of FullScreenPlayer/GeneratorPlayer UI:
-/// top bar, center transport controls, seek bar, source/speed/subtitle/
-/// episode pickers, skip intro, download and PiP.
+/// top bar, center transport controls, seek bar, source/track/speed/
+/// subtitle/episode pickers, skip intro and PiP.
 struct PlayerView: View {
     @EnvironmentObject var theme: ThemeManager
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var viewModel: PlayerViewModel
-    @State private var pipController: AVPictureInPictureController?
-    @State private var showDownloadToast = false
+    @Environment(\.dismiss) var dismiss
+    @StateObject var viewModel: PlayerViewModel
+    @ObservedObject var tracks: PlayerTracksModel
+    @State var pipController: AVPictureInPictureController?
+    @State var activeMenu: PlayerMenuKind?
+    @State var showTrackMenu = false
 
     init(config: PlayerConfig) {
-        _viewModel = StateObject(wrappedValue: PlayerViewModel(config: config))
+        let model = PlayerViewModel(config: config)
+        _viewModel = StateObject(wrappedValue: model)
+        _tracks = ObservedObject(wrappedValue: model.tracks)
     }
 
     var body: some View {
@@ -62,8 +74,12 @@ struct PlayerView: View {
                     }
                 }
 
-            if viewModel.phase == .buffering || viewModel.phase == .loadingLinks {
-                LoadingView(text: viewModel.phase == .loadingLinks ? "Loading sources..." : "Buffering...")
+            if viewModel.phase == .loadingLinks {
+                PlayerLoadingView(config: viewModel.config, onBack: { dismiss() })
+            }
+
+            if viewModel.phase == .buffering {
+                LoadingView(text: "Buffering...")
                     .environment(\.colorScheme, .dark)
                     .background(Color.black.opacity(0.4).ignoresSafeArea())
             }
@@ -79,273 +95,60 @@ struct PlayerView: View {
             subtitleOverlay
 
             if viewModel.showSkipIntro && viewModel.controlsVisible == false {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Button {
-                            viewModel.skipIntro()
-                        } label: {
-                            Text("Skip Intro")
-                                .font(.system(size: 14, weight: .semibold))
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 10)
-                                .background(Color.white.opacity(0.85))
-                                .foregroundColor(.black)
-                                .clipShape(Capsule())
-                        }
-                        .padding(20)
-                    }
-                }
+                skipIntroButton
             }
 
-            if showDownloadToast {
-                VStack {
-                    Spacer()
-                    Text("Download started — see Downloads tab")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Color.black.opacity(0.8))
-                        .foregroundColor(.white)
-                        .clipShape(Capsule())
-                        .padding(.bottom, 90)
+            if let kind = activeMenu {
+                playerSelectionSheet(kind: kind)
+            }
+
+            if showTrackMenu {
+                TrackMenuView(tracks: tracks) {
+                    showTrackMenu = false
                 }
             }
         }
         .onAppear {
+            viewModel.onAutoExit = { dismiss() }
             viewModel.start()
-            requestLandscape(true)
+            OrientationManager.shared.setLandscape(true)
             if #available(iOS 15.0, *) {
                 pipController = AVPictureInPictureController(playerLayer: PlayerLayerHost.layer(for: viewModel.player))
             }
         }
         .onDisappear {
-            requestLandscape(false)
+            OrientationManager.shared.setLandscape(false)
         }
         .persistentSystemOverlays(.hidden)
     }
 
-    // MARK: Controls
+    // MARK: Skip intro
 
-    private var controlsOverlay: some View {
-        VStack(spacing: 0) {
-            topBar
+    private var skipIntroButton: some View {
+        VStack {
             Spacer()
-            transportControls
-            Spacer()
-            bottomBar
-        }
-        .padding(.vertical, 8)
-        .background(Color.black.opacity(0.35).ignoresSafeArea())
-        .onAppear {
-            // Auto-hide handled in the view model.
-        }
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 14) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(viewModel.config.resultName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                if !viewModel.episodeTitle.isEmpty {
-                    Text(viewModel.episodeTitle)
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.7))
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer()
-
-            if let pip = pipController, pip.isPictureInPicturePossible {
-                Button {
-                    pip.startPictureInPicture()
-                    dismiss()
-                } label: {
-                    Image(systemName: "rectangle.on.rectangle")
-                        .font(.system(size: 18))
-                        .foregroundColor(.white)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-    }
-
-    private var transportControls: some View {
-        HStack(spacing: 34) {
-            if viewModel.isSeries {
-                Button {
-                    viewModel.playPreviousEpisode()
-                } label: {
-                    Image(systemName: "backward.end.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(viewModel.hasPreviousEpisode ? .white : .gray)
-                }
-                .disabled(!viewModel.hasPreviousEpisode)
-            }
-
-            Button {
-                viewModel.skip(by: -1)
-            } label: {
-                Image(systemName: "gobackward.10")
-                    .font(.system(size: 26))
-                    .foregroundColor(.white)
-            }
-
-            Button {
-                viewModel.togglePlay()
-            } label: {
-                Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 34))
-                    .foregroundColor(.white)
-            }
-
-            Button {
-                viewModel.skip(by: 1)
-            } label: {
-                Image(systemName: "goforward.10")
-                    .font(.system(size: 26))
-                    .foregroundColor(.white)
-            }
-
-            if viewModel.isSeries {
-                Button {
-                    viewModel.playNextEpisode()
-                } label: {
-                    Image(systemName: "forward.end.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(viewModel.hasNextEpisode ? .white : .gray)
-                }
-                .disabled(!viewModel.hasNextEpisode)
-            }
-        }
-    }
-
-    private var bottomBar: some View {
-        VStack(spacing: 8) {
             HStack {
-                Text(timeString(viewModel.currentTime))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white.opacity(0.85))
                 Spacer()
-                Text("-" + timeString(max(0, viewModel.duration - viewModel.currentTime)))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Slider(
-                value: Binding(
-                    get: { viewModel.currentTime },
-                    set: { newValue in
-                        viewModel.seek(to: newValue)
-                    }
-                ),
-                in: 0...max(0.1, viewModel.duration)
-            )
-            .accentColor(theme.scheme.accent)
-
-            HStack(spacing: 14) {
-                // Source / mirror picker
-                Menu {
-                    ForEach(Array(viewModel.links.enumerated()), id: \.offset) { index, link in
-                        Button(link.qualityLabel) {
-                            viewModel.switchLink(index)
-                        }
-                    }
-                } label: {
-                    pillLabel(icon: "list.bullet", text: "Source")
-                }
-
-                // Speed
-                Menu {
-                    ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { value in
-                        Button("\(String(format: "%.2f", value))x") {
-                            viewModel.setSpeed(Float(value))
-                        }
-                    }
-                } label: {
-                    pillLabel(icon: "speedometer", text: "\(String(format: "%.2f", viewModel.speed))x")
-                }
-
-                // Subtitles
-                Menu {
-                    Button("Off") {
-                        viewModel.selectSubtitle(nil)
-                    }
-                    ForEach(viewModel.subtitles) { sub in
-                        Button(sub.lang) {
-                            viewModel.selectSubtitle(sub)
-                        }
-                    }
-                } label: {
-                    pillLabel(
-                        icon: "captions.bubble",
-                        text: viewModel.selectedSubtitle?.lang ?? "Subtitles"
-                    )
-                }
-
-                // Episodes
-                if viewModel.isSeries {
-                    Menu {
-                        ForEach(Array(viewModel.config.episodes.enumerated()), id: \.offset) { index, episode in
-                            Button("S\(episode.season):E\(episode.episode) - \(episode.name)") {
-                                viewModel.playEpisode(at: index)
-                            }
-                        }
-                    } label: {
-                        pillLabel(icon: "rectangle.stack", text: "Episodes")
-                    }
-                }
-
-                // Download current source
                 Button {
-                    viewModel.downloadCurrentSource()
-                    showDownloadToast = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                        showDownloadToast = false
-                    }
+                    viewModel.skipIntro()
                 } label: {
-                    pillLabel(icon: "arrow.down.circle", text: "")
+                    Text("Skip Intro")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.85))
+                        .foregroundColor(.black)
+                        .clipShape(Capsule())
                 }
+                .padding(20)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
-    }
-
-    private func pillLabel(icon: String, text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 13))
-            if !text.isEmpty {
-                Text(text)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-            }
-        }
-        .foregroundColor(.white)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.white.opacity(0.14))
-        .clipShape(Capsule())
     }
 
     // MARK: Subtitles
 
     @ViewBuilder
-    private var subtitleOverlay: some View {
+    var subtitleOverlay: some View {
         if let cue = viewModel.currentCue {
             VStack {
                 Spacer()
@@ -367,7 +170,7 @@ struct PlayerView: View {
         }
     }
 
-    private func hexColor(_ hexString: String, fallback: Color) -> Color {
+    func hexColor(_ hexString: String, fallback: Color) -> Color {
         let cleaned = hexString.replacingOccurrences(of: "#", with: "")
         guard let value = UInt32(cleaned, radix: 16), cleaned.count == 6 else {
             return fallback
@@ -375,40 +178,9 @@ struct PlayerView: View {
         return Color(hex: value)
     }
 
-    // MARK: Error
-
-    private func errorOverlay(_ message: String) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 34))
-                .foregroundColor(.yellow)
-            Text(message)
-                .font(.system(size: 14))
-                .foregroundColor(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            HStack(spacing: 14) {
-                if viewModel.links.count > 1 {
-                    Button("Try next source") {
-                        let next = (viewModel.currentLinkIndex + 1) % viewModel.links.count
-                        viewModel.switchLink(next)
-                    }
-                    .buttonStyle(.bordered)
-                }
-                Button("Reload sources") {
-                    viewModel.resolveLinks()
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.75).ignoresSafeArea())
-    }
-
     // MARK: Helpers
 
-    private func timeString(_ seconds: Double) -> String {
+    func timeString(_ seconds: Double) -> String {
         let total = Int(seconds)
         let hours = total / 3600
         let minutes = (total % 3600) / 60
@@ -417,23 +189,6 @@ struct PlayerView: View {
             return String(format: "%d:%02d:%02d", hours, minutes, secs)
         }
         return String(format: "%d:%02d", minutes, secs)
-    }
-
-    /// Forces landscape while the player is open (like the Android player).
-    private func requestLandscape(_ landscape: Bool) {
-        if #available(iOS 16.0, *) {
-            let orientation: UIInterfaceOrientationMask = landscape ? [.landscape] : [.portrait]
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            for scene in scenes {
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
-            }
-        } else {
-            UIDevice.current.setValue(
-                landscape ? UIInterfaceOrientation.landscapeRight.rawValue : UIInterfaceOrientation.portrait.rawValue,
-                forKey: "orientation"
-            )
-            UINavigationController.attemptRotationToDeviceOrientation()
-        }
     }
 }
 

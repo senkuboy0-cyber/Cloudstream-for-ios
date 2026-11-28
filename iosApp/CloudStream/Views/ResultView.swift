@@ -32,6 +32,8 @@ final class ResultViewModel: ObservableObject {
     @Published private(set) var isExtensionResult = false
     /// The data string the engine needs to resolve links (movie dataUrl).
     @Published private(set) var extensionDataUrl: String?
+    /// The title's logo art, shown on the player's loading screen.
+    @Published private(set) var logoUrl: String?
 
     let url: String
     let providerApiName: String
@@ -110,6 +112,7 @@ final class ResultViewModel: ObservableObject {
         apiName = result.apiName.isEmpty ? providerApiName : result.apiName
         posterUrl = result.posterUrl
         backdropUrl = result.backgroundPosterUrl ?? result.posterUrl
+        logoUrl = result.logoUrl
         plot = result.plot
         metaLine = result.metaLine
         tags = result.tags
@@ -174,6 +177,7 @@ final class ResultViewModel: ObservableObject {
         apiName = response.apiName
         posterUrl = response.posterUrl
         backdropUrl = response.backgroundPosterUrl ?? response.posterUrl
+        logoUrl = response.logoUrl
         plot = response.plot
         metaLine = response.metaLine
         tags = response.swiftTags
@@ -655,6 +659,8 @@ struct ResultView: View {
             apiName: viewModel.apiName,
             resultName: viewModel.title,
             posterUrl: viewModel.posterUrl,
+            backdropUrl: viewModel.backdropUrl,
+            logoUrl: viewModel.logoUrl,
             episodes: viewModel.isSeries ? viewModel.episodes : [],
             startIndex: episode.map { current in
                 viewModel.episodes.firstIndex(where: { $0.id == current.id }) ?? 0

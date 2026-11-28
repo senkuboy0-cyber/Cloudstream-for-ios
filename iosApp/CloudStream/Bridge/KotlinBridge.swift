@@ -157,8 +157,10 @@ struct UILink: Identifiable, Equatable {
     var id: String { "\(name)-\(quality)-\(url)" }
 
     var qualityLabel: String {
-        if isM3u8 { return "\(name) (Auto)" }
+        // CloudStream labels a source by its own quality (1080p, 720p, …);
+        // "(Auto)" only marks an HLS link whose quality is unknown.
         if quality > 0 { return "\(name) \(quality)p" }
+        if isM3u8 { return "\(name) (Auto)" }
         return name
     }
 }

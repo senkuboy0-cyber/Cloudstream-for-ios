@@ -266,6 +266,7 @@ struct ExtensionLoadResult {
     let plot: String?
     let posterUrl: String?
     let backgroundPosterUrl: String?
+    let logoUrl: String?
     let year: Int?
     let tags: [String]
     let score: Double?
@@ -284,6 +285,7 @@ struct ExtensionLoadResult {
         plot = json["plot"] as? String
         posterUrl = json["posterUrl"] as? String
         backgroundPosterUrl = json["backgroundPosterUrl"] as? String
+        logoUrl = json["logoUrl"] as? String
         year = json["year"] as? Int
         tags = json["tags"] as? [String] ?? []
         score = json["score"] as? Double

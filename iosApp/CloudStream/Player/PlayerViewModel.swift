@@ -4,62 +4,10 @@ import Foundation
 import Shared
 import SwiftUI
 
-/// Player configuration passed from the result screen.
-struct PlayerConfig: Identifiable {
-    let resultUrl: String?
-    let apiName: String?
-    let resultName: String
-    let posterUrl: String?
-    let episodes: [UIEpisode]
-    let startIndex: Int
-    let resumePositionMs: Int64
-    let directUrl: URL?
-    /// CS3 engine data string when the source is an extension provider.
-    let extensionData: String?
-
-    init(
-        resultUrl: String?,
-        apiName: String?,
-        resultName: String,
-        posterUrl: String?,
-        episodes: [UIEpisode],
-        startIndex: Int,
-        resumePositionMs: Int64,
-        directUrl: URL? = nil,
-        extensionData: String? = nil
-    ) {
-        self.resultUrl = resultUrl
-        self.apiName = apiName
-        self.resultName = resultName
-        self.posterUrl = posterUrl
-        self.episodes = episodes
-        self.startIndex = startIndex
-        self.resumePositionMs = resumePositionMs
-        self.directUrl = directUrl
-        self.extensionData = extensionData
-    }
-
-    var id: String {
-        directUrl?.absoluteString ?? "\(resultUrl ?? "unknown")-\(startIndex)"
-    }
-
-    static func direct(url: URL, title: String) -> PlayerConfig {
-        PlayerConfig(
-            resultUrl: nil,
-            apiName: nil,
-            resultName: title,
-            posterUrl: nil,
-            episodes: [],
-            startIndex: 0,
-            resumePositionMs: 0,
-            directUrl: url
-        )
-    }
-}
-
 /// The AVPlayer engine — iOS replacement for CS3IPlayer (ExoPlayer).
 /// Implements the same behaviours: source/mirror switching, resume, speed,
-/// external subtitles, next-episode handling and progress persistence.
+/// external subtitles, track (quality/audio) selection, next-episode
+/// handling and progress persistence.
 final class PlayerViewModel: ObservableObject {
     enum Phase: Equatable {
         case loadingLinks
@@ -85,6 +33,8 @@ final class PlayerViewModel: ObservableObject {
     @Published var episodeTitle: String = ""
 
     let player = AVPlayer()
+    /// Quality / audio tracks inside the current url (see PlayerViewModel+Tracks).
+    let tracks = PlayerTracksModel()
     private var timeObserver: Any?
     private var rateObservation: NSKeyValueObservation?
     private var statusObservation: NSKeyValueObservation?
@@ -98,9 +48,16 @@ final class PlayerViewModel: ObservableObject {
     private var seekedToResume = false
     private var lastSavedPosition: Double = 0
 
+    /// Fired when nothing playable came back and the player should close
+    /// itself (CloudStream backs out of an empty Play).
+    var onAutoExit: (() -> Void)?
+
     var isSeries: Bool { !config.episodes.isEmpty }
     var hasPreviousEpisode: Bool { isSeries && currentEpisodeIndex > 0 }
     var hasNextEpisode: Bool { isSeries && currentEpisodeIndex < config.episodes.count - 1 }
+
+    /// Playback speeds offered in the Speed picker.
+    static let speedPresets: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
     init(config: PlayerConfig) {
         self.config = config
@@ -143,6 +100,7 @@ final class PlayerViewModel: ObservableObject {
 
         guard let resultUrl = config.resultUrl, let apiName = config.apiName else {
             phase = .failed("Missing source information")
+            scheduleAutoExit()
             return
         }
 
@@ -163,6 +121,11 @@ final class PlayerViewModel: ObservableObject {
                     let extensionResult = try await ExtensionStore.shared.loadLinksFor(
                         apiName: extensionApiName, data: extensionData
                     )
+                    // The engine answers once, with everything the extension
+                    // resolved: playback starts the moment this lands — the
+                    // best link goes in the AVPlayer before subtitles or
+                    // track metadata are fetched (those continue in the
+                    // background below).
                     let normalized = extensionResult.links.map { link in
                         UILink(
                             url: link.url,
@@ -218,6 +181,7 @@ final class PlayerViewModel: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.phase = .failed(error.localizedDescription)
+                    self.scheduleAutoExit()
                 }
             }
         }
@@ -228,6 +192,7 @@ final class PlayerViewModel: ObservableObject {
         subtitles = subs
         if normalized.isEmpty {
             phase = .failed("No playable links found for this source")
+            scheduleAutoExit()
             return
         }
         links = normalized
@@ -240,6 +205,17 @@ final class PlayerViewModel: ObservableObject {
         }
         phase = .ready
         startPlayback()
+    }
+
+    /// Backs out of the player when nothing is playable (requirement: the
+    /// player leaves on its own when no video url arrives).
+    func scheduleAutoExit() {
+        guard links.isEmpty else { return }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard let self, self.links.isEmpty, self.phase.isFailed else { return }
+            self.onAutoExit?()
+        }
     }
 
     func startPlayback() {
@@ -297,6 +273,7 @@ final class PlayerViewModel: ObservableObject {
                 case .readyToPlay:
                     self?.phase = .ready
                     self?.isPlaying = true
+                    self?.refreshTracks()
                 case .failed:
                     let message = item.error?.localizedDescription ?? "Playback error"
                     self?.phase = .failed(message)
@@ -507,7 +484,7 @@ final class PlayerViewModel: ObservableObject {
     }
 
     private var hideTask: Task<Void, Never>?
-    private func scheduleControlsHide() {
+    func scheduleControlsHide() {
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -581,19 +558,11 @@ final class PlayerViewModel: ObservableObject {
     func skipIntro() {
         seek(to: 85)
     }
+}
 
-    // MARK: Download
-
-    func downloadCurrentSource() {
-        guard currentLinkIndex < links.count else { return }
-        let link = links[currentLinkIndex]
-        var headers = link.headers
-        if !link.referer.isEmpty {
-            headers["Referer"] = link.referer
-        }
-        let name = isSeries
-            ? "\(config.resultName) S\(config.episodes[currentEpisodeIndex].season)E\(config.episodes[currentEpisodeIndex].episode)"
-            : config.resultName
-        DownloadManager.shared.download(urlString: link.url, suggestedName: name, headers: headers)
+extension PlayerViewModel.Phase {
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
     }
 }
