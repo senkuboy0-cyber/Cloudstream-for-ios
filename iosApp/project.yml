@@ -24,7 +24,8 @@ targets:
     type: application
     platform: iOS
     sources:
-      # UI and app glue (SwiftUI views, player, KMP bridge, extension store).
+      # UI only (SwiftUI views, player, KMP bridge). All cs3/engine logic
+      # lives in Library/ below.
       - path: CloudStream
       # All CloudStream extension (.cs3) engine/library logic lives in Library/:
       # Swift engine client, JNI host, engine jars and the embedded JVM.

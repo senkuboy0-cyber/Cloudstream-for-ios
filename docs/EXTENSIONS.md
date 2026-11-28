@@ -28,7 +28,8 @@ the Swift protocol client is `iosApp/Library/Cs3Engine.swift`. All engine code
 `iosApp/Library/`, together with the complete upstream `cs3_engine` source
 vendored from SkyStream (`iosApp/Library/cs3_engine/`, reference only —
 excluded from the Xcode target). The extension store the UI talks to is
-`iosApp/CloudStream/Extensions/ExtensionStore.swift`.
+`iosApp/Library/ExtensionStore.swift` (core logic; views only observe its
+published state).
 
 ```
 SwiftUI app ──▶ Cs3Engine (Swift, JSON protocol)

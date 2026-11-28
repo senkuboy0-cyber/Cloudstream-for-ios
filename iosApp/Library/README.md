@@ -9,6 +9,7 @@ part of the app knows how the engine works.
 | Path | What it is |
 |---|---|
 | `Cs3Engine.swift` | Swift protocol client for the engine (JSON over JNI, answers matched by id) |
+| `ExtensionStore.swift` | Plugin registry and repository management: engine start-up, install/uninstall of `.cs3` files, `repo.json` parsing, provider calls for the rest of the app. Core logic (Combine only, no SwiftUI) — views observe its published state |
 | `ExtensionModels.swift` | Engine JSON → shared UI models (`UICard`, `UIEpisode`, `UILink`, ...) |
 | `ExtensionWebHandler.swift` | Answers the engine's `webRequest` events through WKWebView (`solve`, `fetch`, `resolve`) |
 | `Cs3Host/` | Objective-C JNI host (`Cs3JvmHost.m`): boots the embedded VM on 8 MB worker threads and bridges requests to `dev.akash.cs3engine.jvm.EmbeddedEntry` |
@@ -28,9 +29,8 @@ SwiftUI app ──▶ Cs3Engine.swift (JSON protocol)
         Extension DEX ──▶ dex2jar ──▶ JVM classes ──▶ Rhino (extension JS)
 ```
 
-The extension store / plugin registry that the views talk to lives on the UI
-side at `../CloudStream/Extensions/ExtensionStore.swift`; it uses this folder
-through `Cs3Engine`.
+The SwiftUI app (`../CloudStream/`) calls into `ExtensionStore` for every
+extension operation and never touches the engine directly.
 
 ## Vendored upstream source (`cs3_engine/`)
 

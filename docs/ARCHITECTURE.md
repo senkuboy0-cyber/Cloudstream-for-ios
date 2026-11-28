@@ -94,9 +94,9 @@ self-contained `iosApp/Library/` folder:
 - `iosApp/Library/ExtensionModels.swift` — normalizes engine JSON into the
   same UI models the built-in provider feeds (`HomeViewModel.UICard`,
   `UIEpisode`, `UILink`).
-- `iosApp/CloudStream/Extensions/ExtensionStore.swift` (UI side) — plugin
-  registry, repository parsing (`repo.json`), install/uninstall, and the
-  gateway the view models use.
+- `iosApp/Library/ExtensionStore.swift` — plugin registry,
+  repository parsing (`repo.json`), install/uninstall, engine start-up and the
+  gateway the view models use (core logic, no SwiftUI).
 - `iosApp/Library/ExtensionWebHandler.swift` — WKWebView
   answers to the engine's `webRequest` events (`solve`, `fetch`, `resolve`).
 - `iosApp/Library/engine/` — the engine jars bundled as a
